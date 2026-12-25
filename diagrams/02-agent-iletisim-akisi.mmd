@@ -1,0 +1,42 @@
+sequenceDiagram
+    autonumber
+    participant A as Agent (endpoint)
+    participant DN as Distribution Node (şube)
+    participant AGW as Agent Gateway (mTLS)
+    participant EP as endpoint-core
+    participant PA as patch / software
+
+    Note over A,PA: 1) Enrollment (tek seferlik)
+    A->>AGW: POST /enroll (enrollment kodu)
+    AGW->>EP: cihaz kaydı aç
+    EP-->>A: cihaz sertifikası + agent config
+
+    Note over A,PA: 2) Refresh döngüsü (90 dk + jitter)
+    loop Her 90 dakikada (jitter'lı)
+        A->>AGW: POST /refresh (mTLS)
+        AGW-->>A: next_poll_after, politika sürümleri, görev özeti
+        opt Yeni politika/görev varsa
+            A->>AGW: GET /policies, GET /tasks/pending
+            AGW-->>A: politika + görev listesi
+        end
+        opt Envanter değiştiyse
+            A->>AGW: POST /inventory
+            AGW->>EP: envanter kaydet (event)
+        end
+    end
+
+    Note over A,PA: 3) Acil bildirim (WebSocket)
+    PA->>AGW: "şimdi yenile" bildirimi
+    AGW-->>A: WS: refresh_now
+    A->>AGW: erken refresh
+
+    Note over A,PA: 4) İçerik indirme (patch / paket)
+    A->>DN: GET /content/{hash} (LAN)
+    alt Node'da cache var
+        DN-->>A: içerik (hash doğrulanır)
+    else Cache yok
+        A->>AGW: POST /content/token
+        AGW-->>A: presigned URL (merkez)
+        A->>A: indir + SHA-256 doğrula
+    end
+    A->>AGW: POST /tasks/{id}/status (sonuç)

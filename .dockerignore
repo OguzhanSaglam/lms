@@ -1,0 +1,9 @@
+**/node_modules
+console/dist
+.git
+.dev
+dist
+infra/secrets
+infra/.env
+diagrams
+docs

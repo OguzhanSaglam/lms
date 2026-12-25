@@ -1,0 +1,195 @@
+{{- $root := . }}
+{{- range $name, $s := .Values.services }}
+{{- $labels := include "lms.labels" (dict "root" $root "name" $name) }}
+{{- if lt (int $s.replicas) 1 }}{{ fail (printf "services.%s.replicas en az 1 olmalı" $name) }}{{ end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  {{- if not $s.hpaMax }}
+  replicas: {{ $s.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: {{- $labels | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $labels | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      {{- with $root.Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- $labels | nindent 14 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "lms.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args: [{{ $name | quote }}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              {{- if eq $name "monitoring" }}
+              add: [NET_RAW] # ping kontrolü
+              {{- end }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            {{- if eq $name "agent-gateway" }}
+            - { name: agent, containerPort: 8443 }
+            {{- end }}
+            {{- if eq $name "siem" }}
+            - { name: syslog-udp, containerPort: 5514, protocol: UDP }
+            - { name: syslog-tcp, containerPort: 5514 }
+            - { name: syslog-tls, containerPort: 6514 }
+            {{- end }}
+          envFrom:
+            - configMapRef: { name: {{ $root.Release.Name }}-config }
+            - secretRef: { name: {{ $root.Values.secrets.app }} }
+            {{- if eq $name "identity" }}
+            - secretRef: { name: {{ $root.Values.secrets.identity }} }
+            {{- else if eq $name "pam" }}
+            - secretRef: { name: {{ $root.Values.secrets.pam }} }
+            {{- end }}
+          env:
+            {{- if eq $name "identity" }}
+            - { name: CA_CERT_FILE, value: /run/secrets/pki/ca.pem }
+            - { name: CA_KEY_FILE, value: /run/secrets/pki/ca-key.pem }
+            - { name: OIDC_ISSUER_URL, value: {{ $root.Values.oidc.issuer | quote }} }
+            - { name: OIDC_CLIENT_ID, value: {{ $root.Values.oidc.clientId | quote }} }
+            {{- else if eq $name "agent-gateway" }}
+            - { name: CA_CERT_FILE, value: /run/secrets/pki/ca.pem }
+            - { name: GATEWAY_CERT_FILE, value: /run/secrets/pki/gateway.pem }
+            - { name: GATEWAY_KEY_FILE, value: /run/secrets/pki/gateway-key.pem }
+            {{- else if eq $name "api-gateway" }}
+            - { name: TRUSTED_PROXIES, value: {{ $root.Values.ingress.trustedProxies | quote }} }
+            {{- else if eq $name "siem" }}
+            - { name: OPENSEARCH_URL, value: {{ $root.Values.opensearch.endpoint | quote }} }
+            - { name: OPENSEARCH_REPLICAS, value: {{ $root.Values.opensearch.replicas | quote }} }
+            - { name: OPENSEARCH_SHARDS, value: {{ $root.Values.opensearch.shards | quote }} }
+            - { name: SYSLOG_ADDR, value: ":5514" }
+            - { name: SYSLOG_TLS_ADDR, value: ":6514" }
+            - { name: TLS_CERT_FILE, value: /run/secrets/pki/console.pem }
+            - { name: TLS_KEY_FILE, value: /run/secrets/pki/console-key.pem }
+            {{- else if eq $name "software" }}
+            - { name: CLAMAV_ADDR, value: {{ $root.Values.clamav.addr | quote }} }
+            - { name: UPLOAD_DIR, value: /work }
+            {{- else if eq $name "remote" }}
+            - { name: TMPDIR, value: /work }
+            {{- else if eq $name "monitoring" }}
+            - { name: TSDB_URL, value: {{ $root.Values.timeseries.endpoint | quote }} }
+            {{- else if or (eq $name "notification") (eq $name "reporting") }}
+            - { name: SMTP_HOST, value: {{ $root.Values.smtp.host | quote }} }
+            - { name: SMTP_PORT, value: {{ $root.Values.smtp.port | quote }} }
+            - { name: SMTP_FROM, value: {{ $root.Values.smtp.from | quote }} }
+            {{- end }}
+            - { name: LMS_SERVICE, value: {{ $name | quote }} }
+            {{- range $k, $v := (index $root.Values.extraEnv $name) }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 4
+            failureThreshold: 4
+          resources: {{- toYaml ($s.resources | default $root.Values.defaults.resources) | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- if $s.scratch }}
+            - { name: work, mountPath: /work }
+            {{- end }}
+            {{- if has $name (list "identity" "agent-gateway" "siem") }}
+            - { name: pki, mountPath: /run/secrets/pki, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+        {{- if $s.scratch }}
+        - name: work
+          emptyDir: { sizeLimit: {{ $s.scratch }} }
+        {{- end }}
+        {{- if has $name (list "identity" "agent-gateway" "siem") }}
+        - name: pki
+          secret:
+            secretName: {{ $root.Values.secrets.pki }}
+            defaultMode: 0440
+            items: # her servis yalnızca kendi dosyalarını görür
+              {{- if eq $name "identity" }}
+              - { key: ca.pem, path: ca.pem }
+              - { key: ca-key.pem, path: ca-key.pem }
+              {{- else if eq $name "agent-gateway" }}
+              - { key: ca.pem, path: ca.pem }
+              - { key: gateway.pem, path: gateway.pem }
+              - { key: gateway-key.pem, path: gateway-key.pem }
+              {{- else }}
+              - { key: console.pem, path: console.pem }
+              - { key: console-key.pem, path: console-key.pem }
+              {{- end }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  selector: {{- $labels | nindent 4 }}
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {{- $labels | nindent 6 }}
+{{- if $s.hpaMax }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels: {{- $labels | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ $name }} }
+  minReplicas: {{ $s.replicas }}
+  maxReplicas: {{ $s.hpaMax }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+{{- end }}
+{{- end }}

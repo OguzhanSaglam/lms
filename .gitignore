@@ -1,0 +1,8 @@
+node_modules/
+console/dist/
+/dist/
+.dev/
+infra/secrets/
+infra/.env
+*.key
+*-key.pem

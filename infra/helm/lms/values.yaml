@@ -1,0 +1,116 @@
+# LMS Helm değerleri. Ortama özel değerleri ayrı bir dosyaya (ör. production.yaml) yazıp -f ile verin.
+
+image:
+  repository: registry.kurum.local/lms
+  tag: "" # boşsa Chart appVersion
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+global:
+  domain: lms.kurum.local # konsol ve API
+  agentDomain: agent.kurum.local # cihazların bağlandığı ad
+  agentPort: 443
+  timezone: Europe/Istanbul
+  language: tr # hazır kural, ekip ve bildirim metinleri: tr | en
+
+# Gizli değerler chart tarafından ÜRETİLMEZ. "lms init secrets" çıktısından oluşturun (docs/09 Adım 4).
+secrets:
+  app: lms-app # app.env anahtarları
+  identity: lms-identity # identity.env anahtarları + BOOTSTRAP_ADMIN_*, isteğe bağlı OIDC_CLIENT_SECRET
+  pam: lms-pam # pam.env anahtarları
+  pki: lms-pki # ca.pem, ca-key.pem, gateway.pem, gateway-key.pem, console.pem, console-key.pem
+
+# Servisler: replicas en az 2 olmalı. resources verilmezse defaults kullanılır.
+services:
+  identity: { replicas: 2, db: true }
+  endpoint-core: { replicas: 2, db: true }
+  patch: { replicas: 2, db: true, s3: true, egress: true }
+  software: { replicas: 2, db: true, s3: true, scratch: 10Gi }
+  itsm: { replicas: 2, db: true }
+  asset: { replicas: 2, db: true }
+  monitoring: { replicas: 2, db: true, egress: true }
+  siem:
+    replicas: 3
+    db: true
+    s3: true
+    resources:
+      requests: { cpu: "1", memory: 1Gi }
+      limits: { memory: 4Gi }
+  vulnerability: { replicas: 2, db: true, egress: true }
+  edr: { replicas: 2, db: true }
+  dlp: { replicas: 2, db: true }
+  dex: { replicas: 2, db: true }
+  mdm: { replicas: 2, db: true }
+  pam: { replicas: 2, db: true }
+  remote: { replicas: 2, db: true, s3: true, scratch: 10Gi }
+  reporting: { replicas: 2, db: true, egress: true }
+  audit: { replicas: 2, db: true }
+  notification: { replicas: 2, db: true, egress: true }
+  agent-gateway:
+    replicas: 2
+    s3: true
+    hpaMax: 6
+    resources:
+      requests: { cpu: 250m, memory: 256Mi }
+      limits: { memory: 1Gi }
+  api-gateway: { replicas: 2, hpaMax: 6 }
+
+defaults:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 512Mi }
+
+postgres:
+  host: postgresql-primary.lms.svc.cluster.local:5432
+  sslmode: require
+  maxConnsPerPod: 10
+redis:
+  addr: redis.lms.svc.cluster.local:6379
+  scheme: redis # TLS için rediss
+kafka:
+  brokers: kafka-0.kafka.lms.svc.cluster.local:9092,kafka-1.kafka.lms.svc.cluster.local:9092,kafka-2.kafka.lms.svc.cluster.local:9092
+  replication: 3
+  partitions: 12
+opensearch:
+  endpoint: https://opensearch.lms.svc.cluster.local:9200
+  replicas: 1
+  shards: 3
+timeseries:
+  endpoint: "" # ör. http://victoriametrics:8428; boşsa yanıt süresi geçmişi kapalı
+s3:
+  endpoint: https://s3.kurum.local
+  publicEndpoint: "" # doluysa cihazlar paketleri doğrudan buradan indirir; boşsa agent-gateway üzerinden
+  bucket: lms-content
+  region: us-east-1
+clamav:
+  addr: clamav.lms.svc.cluster.local:3310
+smtp: { host: "", port: 587, from: lms@kurum.local }
+oidc: { issuer: "", clientId: "" }
+
+# Servislere ek ortam değişkeni: extraEnv: { siem: { HOT_DAYS: "60" } }
+extraEnv: {}
+
+ingress:
+  enabled: true
+  className: nginx
+  tlsSecret: lms-tls # konsol sertifikası (cert-manager ya da elle)
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "4096m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  # Ingress pod'larının ağı: istemci IP'sinin denetime doğru yazılması için gerekli
+  trustedProxies: 10.0.0.0/8
+
+# Cihaz trafiği mTLS'dir ve agent-gateway'de sonlanır; araya TLS sonlandıran bir yük dengeleyici KOYMAYIN (L4 geçiş).
+agentService:
+  type: LoadBalancer
+  annotations: {}
+syslogService:
+  enabled: true
+  type: LoadBalancer
+  annotations: {}
+
+networkPolicy:
+  enabled: true
+serviceMonitor:
+  enabled: false # Prometheus Operator varsa açın

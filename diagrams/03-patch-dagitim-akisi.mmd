@@ -1,0 +1,20 @@
+flowchart TD
+    A["Vendor katalog senkronu<br/>(günlük)"] --> B["Patch kataloğu<br/>+ içerik deposu"]
+    B --> C["Tarama görevi<br/>(tüm filo / hedef grup)"]
+    C --> D["Agent'lar yerel tarama<br/>(katalog snapshot ile)"]
+    D --> E["Eksik patch raporu<br/>→ uyumluluk skoru"]
+    E --> F{"Kritik patch var mı?<br/>CVSS ≥ 9 / aktif exploit"}
+    F -->|Evet| G["Öncelikli dağıtım<br/>hızlandırılmış dalga"]
+    F -->|Hayır| H["Normal dağıtım planı"]
+    G --> I["Dalga 1: Pilot %5"]
+    H --> I
+    I --> J{"1 gün bekleme<br/>sorun yok mu?"}
+    J -->|Hayır| K["Durdur + incele<br/>gerekirse geri al"]
+    J -->|Evet| L["Dalga 2: %25"]
+    L --> M["Dalga 3: %100"]
+    M --> N["Agent kurulum<br/>(maintenance window)"]
+    N --> O{"Kurulum başarılı mı?"}
+    O -->|Evet| P["Doğrula + raporla"]
+    O -->|Hayır| Q["Retry / başarısız listesi<br/>→ teknisyene görev"]
+    P --> R["Uyumluluk kapanışı<br/>hedef %95+"]
+    Q --> R

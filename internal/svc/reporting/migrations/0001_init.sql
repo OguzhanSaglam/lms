@@ -1,0 +1,8 @@
+CREATE TABLE device_facts (device_id uuid PRIMARY KEY, compliance_state text NOT NULL DEFAULT 'compliant', primary_user text, last_seen_at timestamptz, scanned_at timestamptz, missing_critical int NOT NULL DEFAULT 0, missing_high int NOT NULL DEFAULT 0, missing_count int NOT NULL DEFAULT 0, vuln_critical int NOT NULL DEFAULT 0, vuln_high int NOT NULL DEFAULT 0, open_threats int NOT NULL DEFAULT 0, dex_score numeric);
+CREATE TABLE ticket_facts (ticket_id uuid PRIMARY KEY, ticket_no text NOT NULL, type text NOT NULL, title text NOT NULL, priority text NOT NULL, status text NOT NULL, site_id uuid, created_at timestamptz NOT NULL, resolved_at timestamptz, due_at timestamptz, seen_at timestamptz NOT NULL);
+CREATE INDEX ticket_facts_created ON ticket_facts (created_at);
+CREATE TABLE patch_daily (day date NOT NULL, site_id uuid NOT NULL, compliant int NOT NULL, total int NOT NULL, PRIMARY KEY (day, site_id));
+CREATE TABLE report_definitions (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, kind text NOT NULL CHECK (kind IN ('patch_compliance','sla','inventory','license','vulnerability')), schedule text NOT NULL DEFAULT 'none' CHECK (schedule IN ('none','daily','weekly','monthly')), recipients text[] NOT NULL DEFAULT '{}', next_run_at timestamptz, last_run_at timestamptz, last_run_id uuid, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz);
+CREATE TABLE report_runs (id uuid PRIMARY KEY, definition_id uuid NOT NULL REFERENCES report_definitions, row_count int NOT NULL, csv text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+-- +down
+DROP TABLE report_runs, report_definitions, patch_daily, ticket_facts, device_facts;

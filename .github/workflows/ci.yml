@@ -1,0 +1,50 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      LMS_TEST_PG: postgres://postgres@127.0.0.1:5432/postgres
+      LMS_TEST_REDIS: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends slapd ldap-utils nftables iproute2 xvfb xdotool
+      - run: test -z "$(gofmt -l cmd internal)"
+      - run: go vet ./...
+      - run: docker exec $(docker ps -qf ancestor=postgres:16-alpine) psql -U postgres -c "ALTER SYSTEM SET max_connections=400" && docker restart $(docker ps -qf ancestor=postgres:16-alpine) && sleep 5
+      # Gerçek agent testleri paket kurar, bu yüzden root ile çalışır.
+      - run: sudo -E env "PATH=$PATH" go test -race -timeout 20m ./...
+      - run: for t in windows/amd64 darwin/arm64 linux/arm64; do GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/lms-agent; done
+  console:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: console } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: console/package-lock.json }
+      - run: npm ci
+      - run: npm run i18n
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  deploy-files:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint infra/helm/lms && helm template lms infra/helm/lms --kube-version 1.30.0 >/dev/null
+      - run: docker build -t lms:ci .
+      - run: docker build --target lms-node -t lms-node:ci .

@@ -1,0 +1,53 @@
+{{- $gw := include "lms.labels" (dict "root" . "name" "agent-gateway") }}
+{{- $siem := include "lms.labels" (dict "root" . "name" "siem") }}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-console
+  labels: {{- include "lms.labels" (dict "root" . "name" "api-gateway") | nindent 4 }}
+  annotations: {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.global.domain | quote }}]
+      secretName: {{ .Values.ingress.tlsSecret }}
+  rules:
+    - host: {{ .Values.global.domain | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: api-gateway, port: { name: http } }
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-gateway-public
+  labels: {{- $gw | nindent 4 }}
+  annotations: {{- toYaml .Values.agentService.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.agentService.type }}
+  externalTrafficPolicy: Local # cihaz IP adresi korunur
+  selector: {{- $gw | nindent 4 }}
+  ports:
+    - { name: agent, port: {{ .Values.global.agentPort }}, targetPort: agent }
+{{- if .Values.syslogService.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: syslog-public
+  labels: {{- $siem | nindent 4 }}
+  annotations: {{- toYaml .Values.syslogService.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.syslogService.type }}
+  externalTrafficPolicy: Local
+  selector: {{- $siem | nindent 4 }}
+  ports:
+    - { name: syslog-udp, port: 514, targetPort: syslog-udp, protocol: UDP }
+    - { name: syslog-tcp, port: 514, targetPort: syslog-tcp }
+    - { name: syslog-tls, port: 6514, targetPort: syslog-tls }
+{{- end }}

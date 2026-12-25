@@ -1,0 +1,7 @@
+CREATE TABLE detection_rules (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, severity text NOT NULL CHECK (severity IN ('critical','high','medium','low')), conditions jsonb NOT NULL, auto_action text NOT NULL DEFAULT 'none' CHECK (auto_action IN ('none','isolate','kill_process')), is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE threats (id uuid PRIMARY KEY, device_id uuid NOT NULL, rule_id uuid REFERENCES detection_rules, title text NOT NULL, threat_type text NOT NULL, severity text NOT NULL, status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','contained','resolved')), sample jsonb NOT NULL, occurrences int NOT NULL DEFAULT 1, dedupe_key text NOT NULL, detected_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL, resolved_by text);
+CREATE UNIQUE INDEX threats_open ON threats (dedupe_key) WHERE status <> 'resolved';
+CREATE INDEX threats_device ON threats (device_id);
+CREATE TABLE containment_actions (id uuid PRIMARY KEY, device_id uuid NOT NULL, threat_id uuid REFERENCES threats, action text NOT NULL CHECK (action IN ('isolate','unisolate','kill_process')), pid int, reason text NOT NULL, state text NOT NULL DEFAULT 'queued', error text NOT NULL DEFAULT '', initiated_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz);
+-- +down
+DROP TABLE containment_actions, threats, detection_rules;

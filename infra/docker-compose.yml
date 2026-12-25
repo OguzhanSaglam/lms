@@ -1,0 +1,347 @@
+# LMS tek sunucu kurulumu (pilot ve 200 cihaza kadar).
+# Kurulum: ./install.sh   Üretim ölçeği ve yüksek erişilebilirlik için: docs/07 ve infra/helm/lms
+name: lms
+
+x-app: &app
+  image: ${LMS_IMAGE:-lms:latest}
+  user: "${LMS_UID:-1000}:${LMS_GID:-1000}"
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  env_file: [{ path: ./secrets/app.env }]
+  networks: [internal]
+  healthcheck:
+    test: ["CMD", "lms", "health"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
+  depends_on: &deps
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    kafka: { condition: service_healthy }
+
+x-env: &env
+  DB_HOST: postgres:5432
+  DB_SSLMODE: disable # yalnızca iç ağ
+  REDIS_ADDR: redis:6379
+  KAFKA_BROKERS: kafka:9092
+  LMS_LANG: ${LMS_LANG:-tr} # kayıtlı metinlerin dili: tr | en
+  PUBLIC_URL: ${PUBLIC_URL:-https://${CONSOLE_HOST:?CONSOLE_HOST gerekli}}
+  AGENT_PUBLIC_URL: https://${AGENT_HOST:?AGENT_HOST gerekli}:${AGENT_PORT:-8443}
+
+x-s3: &s3
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: lms-content
+
+services:
+  # ---- Altyapı ----
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: postgres -c max_connections=400 -c shared_buffers=512MB
+    env_file: [{ path: ./secrets/infra.env }]
+    environment:
+      LMS_DATABASES: identity endpoint_core patch software itsm asset monitoring siem vulnerability edr dlp dex mdm pam remote reporting audit notification
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    networks: [internal]
+    healthcheck:
+      # 127.0.0.1: ilk kurulum sırasındaki geçici sunucu yalnızca soketi dinler, hazır sayılmaz
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    env_file: [{ path: ./secrets/infra.env }]
+    volumes: [redis-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.8.0
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:?KAFKA_CLUSTER_ID gerekli}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx1g
+    volumes: [kafka-data:/var/lib/kafka/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.0
+    restart: unless-stopped
+    environment:
+      cluster.name: lms-siem
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+      # Tek sunucuda yalnızca iç ağdan erişilir, port dışarı açılmaz. Çok sunuculu kurulumda güvenlik eklentisini açın.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    volumes: [opensearch-data:/usr/share/opensearch/data]
+    networks: [internal]
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    restart: unless-stopped
+    command: server /data
+    env_file: [{ path: ./secrets/infra.env }]
+    volumes: [minio-data:/data]
+    networks: [internal] # paketler agent-gateway üzerinden akar; nesne deposu dışarı açılmaz
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes: [clamav-data:/var/lib/clamav]
+    networks: [internal, edge] # imza güncellemesi için dışarı çıkar
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.103.0
+    restart: unless-stopped
+    command: ["-storageDataPath=/data", "-retentionPeriod=12"]
+    volumes: [metrics-data:/data]
+    networks: [internal]
+
+  # ---- Uygulama servisleri ----
+  identity:
+    <<: *app
+    command: ["identity"]
+    env_file: [{ path: ./secrets/app.env }, { path: ./secrets/identity.env }]
+    environment:
+      <<: *env
+      CA_CERT_FILE: /run/secrets/ca_pem
+      CA_KEY_FILE: /run/secrets/ca_key_pem
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+    secrets: [ca_pem, ca_key_pem]
+
+  endpoint-core:
+    <<: *app
+    command: ["endpoint-core"]
+    environment:
+      <<: *env
+
+  patch:
+    <<: *app
+    command: ["patch"]
+    environment:
+      <<: [*env, *s3]
+    networks: [internal, edge] # yama katalogları
+
+  software:
+    <<: *app
+    command: ["software"]
+    environment:
+      <<: [*env, *s3]
+      CLAMAV_ADDR: clamav:3310
+      UPLOAD_DIR: /uploads
+    depends_on:
+      <<: *deps
+      minio: { condition: service_healthy }
+    volumes: ["./data/uploads:/uploads"]
+
+  itsm:
+    <<: *app
+    command: ["itsm"]
+    environment:
+      <<: *env
+
+  asset:
+    <<: *app
+    command: ["asset"]
+    environment:
+      <<: *env
+
+  monitoring:
+    <<: *app
+    command: ["monitoring"]
+    environment:
+      <<: *env
+      TSDB_URL: http://victoriametrics:8428
+    cap_add: [NET_RAW] # ping kontrolü
+    networks: [internal, edge]
+
+  siem:
+    <<: *app
+    command: ["siem"]
+    environment:
+      <<: [*env, *s3]
+      OPENSEARCH_URL: http://opensearch:9200
+      OPENSEARCH_REPLICAS: 0
+      OPENSEARCH_SHARDS: 1
+      SYSLOG_ADDR: ":5514"
+      SYSLOG_TLS_ADDR: ":6514"
+      TLS_CERT_FILE: /run/secrets/console_pem
+      TLS_KEY_FILE: /run/secrets/console_key_pem
+    depends_on:
+      <<: *deps
+      opensearch: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    secrets: [console_pem, console_key_pem]
+    networks: [internal, edge]
+    ports: ["514:5514/udp", "514:5514/tcp", "6514:6514"]
+
+  vulnerability:
+    <<: *app
+    command: ["vulnerability"]
+    environment:
+      <<: *env
+    networks: [internal, edge] # KEV ve EPSS
+
+  edr:
+    <<: *app
+    command: ["edr"]
+    environment:
+      <<: *env
+
+  dlp:
+    <<: *app
+    command: ["dlp"]
+    environment:
+      <<: *env
+
+  dex:
+    <<: *app
+    command: ["dex"]
+    environment:
+      <<: *env
+
+  mdm:
+    <<: *app
+    command: ["mdm"]
+    environment:
+      <<: *env
+
+  pam:
+    <<: *app
+    command: ["pam"]
+    env_file: [{ path: ./secrets/app.env }, { path: ./secrets/pam.env }]
+    environment:
+      <<: *env
+
+  remote:
+    <<: *app
+    command: ["remote"]
+    environment:
+      <<: [*env, *s3]
+      TMPDIR: /work # şifreli oturum kaydı depoya gidene kadar burada tutulur
+    volumes: ["./data/recordings:/work"]
+    depends_on:
+      <<: *deps
+      minio: { condition: service_healthy }
+
+  reporting:
+    <<: *app
+    command: ["reporting"]
+    environment:
+      <<: *env
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-lms@kurum.local}
+    networks: [internal, edge]
+
+  audit:
+    <<: *app
+    command: ["audit"]
+    environment:
+      <<: *env
+
+  notification:
+    <<: *app
+    command: ["notification"]
+    environment:
+      <<: *env
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-lms@kurum.local}
+    networks: [internal, edge]
+
+  agent-gateway: # cihazların tek giriş noktası (mTLS)
+    <<: *app
+    command: ["agent-gateway"]
+    environment:
+      <<: [*env, *s3]
+      CA_CERT_FILE: /run/secrets/ca_pem
+      GATEWAY_CERT_FILE: /run/secrets/gateway_pem
+      GATEWAY_KEY_FILE: /run/secrets/gateway_key_pem
+    secrets: [ca_pem, gateway_pem, gateway_key_pem]
+    networks: [internal, edge]
+    ports: ["${AGENT_PORT:-8443}:8443"]
+
+  api-gateway: # yönetim konsolu ve API
+    <<: *app
+    command: ["api-gateway"]
+    environment:
+      <<: *env
+      TLS_CERT_FILE: /run/secrets/console_pem
+      TLS_KEY_FILE: /run/secrets/console_key_pem
+    secrets: [console_pem, console_key_pem]
+    networks: [internal, edge]
+    ports: ["${CONSOLE_PORT:-443}:8443"]
+
+networks:
+  internal: { internal: true }
+  edge: {}
+
+secrets:
+  ca_pem: { file: ./secrets/ca.pem }
+  ca_key_pem: { file: ./secrets/ca-key.pem }
+  gateway_pem: { file: ./secrets/gateway.pem }
+  gateway_key_pem: { file: ./secrets/gateway-key.pem }
+  console_pem: { file: ./secrets/console.pem }
+  console_key_pem: { file: ./secrets/console-key.pem }
+
+volumes:
+  postgres-data:
+  redis-data:
+  kafka-data:
+  opensearch-data:
+  minio-data:
+  clamav-data:
+  metrics-data:

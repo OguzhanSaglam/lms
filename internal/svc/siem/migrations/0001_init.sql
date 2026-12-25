@@ -1,0 +1,13 @@
+CREATE TABLE log_sources (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, type text NOT NULL CHECK (type IN ('http','syslog')), address text NOT NULL DEFAULT '', token_hash text UNIQUE, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE parse_profiles (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, pattern text NOT NULL, fields jsonb NOT NULL DEFAULT '{}', priority int NOT NULL DEFAULT 100, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE correlation_rules (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, severity text NOT NULL CHECK (severity IN ('critical','high','medium','low')), definition jsonb NOT NULL, mitre_tactics text[] NOT NULL DEFAULT '{}', is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE incidents (id uuid PRIMARY KEY, title text NOT NULL, severity text NOT NULL, risk_score int NOT NULL, status text NOT NULL DEFAULT 'new' CHECK (status IN ('new','investigating','resolved','false_positive')), assigned_to uuid, assigned_name text, rule_id uuid REFERENCES correlation_rules, rule_name text NOT NULL, mitre_tactics text[] NOT NULL DEFAULT '{}', entities jsonb NOT NULL DEFAULT '{}', dedupe_key text NOT NULL,
+  event_count int NOT NULL DEFAULT 0, note text NOT NULL DEFAULT '', first_seen_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz);
+CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE status IN ('new','investigating');
+CREATE TABLE incident_events (incident_id uuid NOT NULL REFERENCES incidents, event_ref text NOT NULL, occurred_at timestamptz NOT NULL, summary text NOT NULL, outcome text NOT NULL DEFAULT '', PRIMARY KEY (incident_id, event_ref));
+CREATE TABLE threat_feeds (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, url text NOT NULL, is_active boolean NOT NULL DEFAULT true, last_sync_at timestamptz, ioc_count int NOT NULL DEFAULT 0, last_error text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE iocs (value text NOT NULL, feed_id uuid NOT NULL REFERENCES threat_feeds ON DELETE CASCADE, PRIMARY KEY (value, feed_id));
+CREATE TABLE ueba_baselines (rule_id uuid NOT NULL REFERENCES correlation_rules, entity text NOT NULL, value text NOT NULL, first_seen_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL, PRIMARY KEY (rule_id, entity, value));
+CREATE TABLE privileged_users (user_id uuid PRIMARY KEY, email text NOT NULL);
+-- +down
+DROP TABLE privileged_users, ueba_baselines, iocs, threat_feeds, incident_events, incidents, correlation_rules, parse_profiles, log_sources;

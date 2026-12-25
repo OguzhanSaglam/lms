@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph SRC["Log Kaynakları"]
+        S1["Domain Controller<br/>(WMI/agent)"]
+        S2["Firewall / Ağ cihazları<br/>(syslog)"]
+        S3["Microsoft 365<br/>(API)"]
+        S4["Endpoint Agent<br/>(EDR telemetrisi)"]
+        S5["Uygulamalar<br/>(syslog/API)"]
+    end
+
+    DMZ["DMZ Gateway<br/>reverse proxy<br/>(remote siteler)"]
+    ING["Ingestion<br/>collector'lar"]
+    K1[("Kafka<br/>log.raw")]
+    PRS["Parse + Normalize<br/>(ortak şema)"]
+    K2[("Kafka<br/>log.normalized")]
+    ENR["Enrichment<br/>TI · geo · AD kimliği"]
+    K3[("Kafka<br/>log.enriched")]
+    IDX["Indexing"]
+    OS[("OpenSearch<br/>hot (30 gün)")]
+    COLD[("Object Storage<br/>cold (şifreli)")]
+    COR["Korelasyon Motoru<br/>+ UEBA + risk skor"]
+    WB["Incident Workbench<br/>→ ITSM ticket köprüsü"]
+
+    SRC --> ING
+    SRC -. "remote site" .-> DMZ --> ING
+    ING --> K1 --> PRS --> K2 --> ENR --> K3 --> IDX
+    IDX --> OS
+    OS -->|"ILM: 30 gün sonra"| COLD
+    K3 --> COR
+    OS --> COR
+    COR --> WB

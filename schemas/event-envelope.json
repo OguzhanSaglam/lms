@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lms.kurum.local/schemas/event-envelope.json",
+  "title": "LMS olay zarfı",
+  "description": "Kafka'daki bütün konularda (log.* hariç) kullanılan ortak zarf. Alan eklemek serbesttir; alan kaldırmak ya da anlamını değiştirmek version artışı gerektirir.",
+  "type": "object",
+  "required": ["id", "type", "version", "source", "occurred_at", "key", "data"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid", "description": "UUIDv7. Tüketiciler tekrar gelen olayı bununla ayıklar." },
+    "type": { "type": "string", "pattern": "^[a-z]+(\\.[a-z_]+)+$", "description": "Konu adıyla aynıdır." },
+    "version": { "type": "integer", "minimum": 1 },
+    "source": { "type": "string", "description": "Üreten servis" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string", "description": "İsteği başlatan çağrının izleme numarası" },
+    "key": { "type": "string", "description": "Kafka anahtarı; aynı varlığın olayları sıralı işlenir." },
+    "data": { "description": "Olaya özgü içerik (docs/05 §4)" }
+  }
+}

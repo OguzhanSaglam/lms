@@ -1,0 +1,36 @@
+flowchart TB
+    subgraph HQ["Merkez (HQ / DC) — Kubernetes"]
+        CP["Control plane<br/>3 node"]
+        WK["Worker node'lar<br/>3–5 node · 8 vCPU / 32 GB"]
+        PG1[("PostgreSQL<br/>primary")]
+        PG2[("PostgreSQL<br/>senkron standby")]
+        KF["Kafka<br/>3 broker (RF=3)"]
+        OSN["OpenSearch<br/>3 node"]
+        RD["Redis<br/>3 node (Sentinel)"]
+        S3["Object Storage<br/>S3 uyumlu"]
+        LB["Load Balancer<br/>ingress · agent-gateway"]
+        CP --> WK
+        PG1 -. "senkron replikasyon" .-> PG2
+    end
+
+    subgraph B1["Şube A (25 cihaz)"]
+        DN1["Distribution Node<br/>cache 500 GB"]
+        EP1["25 endpoint<br/>agent"]
+        DN1 --> EP1
+    end
+
+    subgraph B2["Şube B (120 cihaz)"]
+        DN2["Distribution Node<br/>cache 500 GB"]
+        EP2["120 endpoint<br/>agent"]
+        DN2 --> EP2
+    end
+
+    ROAM["Roaming / evden çalışma<br/>cihazları"]
+    MOB["Mobil cihazlar"]
+
+    LB -. "mTLS (internet/VPN)" .-> ROAM
+    DN1 -. "replikasyon (mTLS)" .-> LB
+    DN2 -. "replikasyon (mTLS)" .-> LB
+    EP1 -. "durum raporu → agent-gateway" .-> LB
+    EP2 -. "durum raporu → agent-gateway" .-> LB
+    MOB -. "APNs/FCM + HTTPS" .-> LB

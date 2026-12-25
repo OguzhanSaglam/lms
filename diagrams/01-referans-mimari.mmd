@@ -1,0 +1,68 @@
+flowchart TB
+    Admin["BT Yöneticisi / Teknisyen"]
+    User["Son Kullanıcı"]
+
+    subgraph EDGE["Edge / Gateway Katmanı"]
+        GW["API Gateway<br/>JWT doğrulama · rate limit"]
+        AGW["Agent Gateway<br/>mTLS · WebSocket bildirim"]
+        LB["Load Balancer / Ingress"]
+    end
+
+    subgraph APPS["Uygulama Servisleri (Kubernetes)"]
+        ID["identity<br/>RBAC · scope · MFA"]
+        EP["endpoint-core<br/>envanter · politika · gruplar"]
+        PA["patch"]
+        SW["software-deploy"]
+        RE["remote"]
+        VU["vulnerability"]
+        EDR["edr"]
+        MDM["mdm"]
+        DEX["dex"]
+        DLP["dlp"]
+        ITSM["itsm<br/>ticket · SLA · katalog"]
+        AST["asset / CMDB"]
+        MON["monitoring"]
+        SIEM["siem"]
+        PAM["pam"]
+        REP["reporting / analytics"]
+        AUD["audit"]
+        NOT["notification"]
+    end
+
+    subgraph DATA["Veri Katmanı"]
+        PG[("PostgreSQL<br/>servis başına DB")]
+        RD[("Redis<br/>cache · WS pub/sub")]
+        KF[("Kafka<br/>event bus")]
+        OS[("OpenSearch<br/>SIEM hot storage")]
+        S3[("Object Storage (S3)<br/>patch · paket deposu")]
+    end
+
+    subgraph BRANCH["Şube"]
+        DN["Distribution Node<br/>içerik cache · probe relay"]
+    end
+
+    subgraph EPX["Endpoint'ler"]
+        AG["Agent (Win/macOS/Linux)<br/>pull 90 dk + WebSocket"]
+        MO["Mobil cihazlar<br/>MDM profilleri"]
+    end
+
+    Admin --> LB
+    User -->|"self-servis portal"| LB
+    LB --> GW
+    GW --> APPS
+    APPS --> PG
+    APPS --> RD
+    APPS -. "event" .-> KF
+    KF -. "event" .-> APPS
+    SIEM --> OS
+    PA --> S3
+    SW --> S3
+    AGW --> EP
+    AGW --> PA
+    AGW --> SW
+    AG -. "mTLS outbound" .-> AGW
+    AG -. "içerik (LAN)" .-> DN
+    DN -. "replikasyon (mTLS)" .-> AGW
+    DN -. "içerik sunumu" .-> S3
+    MO -. "APNs / FCM + HTTPS" .-> MDM
+    MON -. "SNMP/ICMP (probe)" .-> DN
