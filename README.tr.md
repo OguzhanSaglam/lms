@@ -8,14 +8,14 @@
 
 ### Genel bakış
 
-<a href="docs/screenshots/tr/overview.png"><img src="docs/screenshots/tr/overview.png" alt="Her cihaz bir karodur. Kritik olanlar başta durur; yama, politika, zafiyet ve bağlantı görünümleri arasında geçilir." width="100%"></a>
-
-Her cihaz bir karodur. Kritik olanlar başta durur; yama, politika, zafiyet ve bağlantı görünümleri arasında geçilir.
-
 <table>
 <tr>
+<td width="50%" valign="top"><a href="docs/screenshots/tr/overview.png"><img src="docs/screenshots/tr/overview.png" alt="Her cihaz bir karodur. Kritik olanlar başta durur; yama, politika, zafiyet ve bağlantı görünümleri arasında geçilir."></a><br>Her cihaz bir karodur. Kritik olanlar başta durur; yama, politika, zafiyet ve bağlantı görünümleri arasında geçilir.</td>
 <td width="50%" valign="top"><a href="docs/screenshots/tr/overview-dark.png"><img src="docs/screenshots/tr/overview-dark.png" alt="Koyu görünüm sistem ayarını izler."></a><br>Koyu görünüm sistem ayarını izler.</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="docs/screenshots/tr/search.png"><img src="docs/screenshots/tr/search.png" alt="Ctrl K ile cihaz, talep ve sayfa bulunur."></a><br>Ctrl K ile cihaz, talep ve sayfa bulunur.</td>
+<td width="50%" valign="top"><a href="docs/screenshots/tr/login.png"><img src="docs/screenshots/tr/login.png" alt="İki adımlı ya da kurumsal hesapla giriş"></a><br>İki adımlı ya da kurumsal hesapla giriş</td>
 </tr>
 </table>
 
@@ -77,9 +77,6 @@ Her cihaz bir karodur. Kritik olanlar başta durur; yama, politika, zafiyet ve b
 <td width="50%" valign="top"><a href="docs/screenshots/tr/reports.png"><img src="docs/screenshots/tr/reports.png" alt="Zamanlanmış raporlar"></a><br>Zamanlanmış raporlar</td>
 <td width="50%" valign="top"><a href="docs/screenshots/tr/settings.png"><img src="docs/screenshots/tr/settings.png" alt="Kullanıcılar, roller, şubeler ve kayıt kodları"></a><br>Kullanıcılar, roller, şubeler ve kayıt kodları</td>
 </tr>
-<tr>
-<td width="50%" valign="top"><a href="docs/screenshots/tr/login.png"><img src="docs/screenshots/tr/login.png" alt="İki adımlı ya da kurumsal hesapla giriş"></a><br>İki adımlı ya da kurumsal hesapla giriş</td>
-</tr>
 </table>
 
 ### Telefonda
@@ -131,7 +128,7 @@ flowchart LR
   A[Agent'lar] -->|mTLS, WebSocket| AG[Agent geçidi]
   N[Şube içerik sunucusu] -->|mTLS| AG
   A -.->|paketler| N
-  L[Log kaynakları] -->|HTTP, syslog| GW
+  L[Log kaynakları] -->|syslog, HTTP| S
   GW --> S[18 servis]
   AG --> S
   S <--> K[(Kafka)]

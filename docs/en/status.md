@@ -23,7 +23,7 @@ Read sections 2 and 3 before you go live.
 | **Windows and macOS agent** | Compiles, has never been run on those systems | Try enrolment, patch scan, MSI install, isolation and remote screen on a virtual machine. This is the largest unknown |
 | **Kafka** | Tests used an in-process stand-in. The Compose settings were not tried with the real image | After `install.sh`, check its health with `docker compose ps` and enrol one device |
 | **OpenSearch** | The protocol was tested against a mock server | Connect one log source and try the log search |
-| **Building the Docker image** | The `Dockerfile` could not be built here because Docker Hub was not reachable. The same binary and console ran on another base image | The first `install.sh` run tests this |
+| **The image from the `Dockerfile`** | GitHub Actions builds it on every push, but a full installation has not been run with it. The installer test used the same binary and console on another base image | The first `install.sh` run tests this |
 | **Kubernetes** | Helm templates were checked against the Kubernetes 1.30 schemas, not installed | Install on a test cluster |
 | **Entra ID, Active Directory, MSRC, KEV/EPSS, SMTP, Teams, Slack** | Never connected to the real services | Try each one once with your own account |
 

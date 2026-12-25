@@ -8,14 +8,14 @@
 
 ### Overview
 
-<a href="docs/screenshots/en/overview.png"><img src="docs/screenshots/en/overview.png" alt="Every device is one tile. Critical ones come first, and you can switch between patch, policy, vulnerability and connection views." width="100%"></a>
-
-Every device is one tile. Critical ones come first, and you can switch between patch, policy, vulnerability and connection views.
-
 <table>
 <tr>
+<td width="50%" valign="top"><a href="docs/screenshots/en/overview.png"><img src="docs/screenshots/en/overview.png" alt="Every device is one tile. Critical ones come first, and you can switch between patch, policy, vulnerability and connection views."></a><br>Every device is one tile. Critical ones come first, and you can switch between patch, policy, vulnerability and connection views.</td>
 <td width="50%" valign="top"><a href="docs/screenshots/en/overview-dark.png"><img src="docs/screenshots/en/overview-dark.png" alt="Dark mode follows the system setting."></a><br>Dark mode follows the system setting.</td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="docs/screenshots/en/search.png"><img src="docs/screenshots/en/search.png" alt="Ctrl K finds devices, tickets and pages."></a><br>Ctrl K finds devices, tickets and pages.</td>
+<td width="50%" valign="top"><a href="docs/screenshots/en/login.png"><img src="docs/screenshots/en/login.png" alt="Sign-in with two steps or your identity provider"></a><br>Sign-in with two steps or your identity provider</td>
 </tr>
 </table>
 
@@ -77,9 +77,6 @@ Every device is one tile. Critical ones come first, and you can switch between p
 <td width="50%" valign="top"><a href="docs/screenshots/en/reports.png"><img src="docs/screenshots/en/reports.png" alt="Scheduled reports"></a><br>Scheduled reports</td>
 <td width="50%" valign="top"><a href="docs/screenshots/en/settings.png"><img src="docs/screenshots/en/settings.png" alt="Users, roles, sites and enrolment codes"></a><br>Users, roles, sites and enrolment codes</td>
 </tr>
-<tr>
-<td width="50%" valign="top"><a href="docs/screenshots/en/login.png"><img src="docs/screenshots/en/login.png" alt="Sign-in with two steps or your identity provider"></a><br>Sign-in with two steps or your identity provider</td>
-</tr>
 </table>
 
 ### On a phone
@@ -131,7 +128,7 @@ flowchart LR
   A[Agents] -->|mTLS, WebSocket| AG[Agent gateway]
   N[Branch content server] -->|mTLS| AG
   A -.->|packages| N
-  L[Log sources] -->|HTTP, syslog| GW
+  L[Log sources] -->|syslog, HTTP| S
   GW --> S[18 services]
   AG --> S
   S <--> K[(Kafka)]

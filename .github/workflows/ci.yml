@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends slapd ldap-utils nftables iproute2 xvfb xdotool
+      # Ubuntu'nun AppArmor profili slapd'nin test klasöründeki ayarı okumasını engeller.
+      - run: sudo systemctl stop slapd || true; sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.slapd || true
       - run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./...
       - run: docker exec $(docker ps -qf ancestor=postgres:16-alpine) psql -U postgres -c "ALTER SYSTEM SET max_connections=400" && docker restart $(docker ps -qf ancestor=postgres:16-alpine) && sleep 5

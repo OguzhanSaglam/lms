@@ -165,6 +165,7 @@ directory %[1]s/db
 	_ = os.WriteFile(cf, []byte(conf), 0o600)
 	u := "ldap://127.0.0.1:" + freePort(t)
 	c := exec.Command("slapd", "-f", cf, "-h", u, "-d", "0")
+	c.Stderr = os.Stderr
 	if err := c.Start(); err != nil {
 		t.Skip(err)
 	}

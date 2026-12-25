@@ -25,7 +25,7 @@ Sayılar ve güvenlik senaryoları: `12-YUK-GUVENLIK-TESTI.md`.
 | **Windows ve macOS agent** | Derleniyor, bu işletim sistemlerinde hiç çalıştırılmadı | Sanal makinede kayıt, yama taraması, MSI kurulumu, yalıtma ve uzak ekranı deneyin. En büyük belirsizlik budur |
 | **Kafka** | Testler süreç içi Kafka taklidiyle yapıldı; compose ayarı gerçek imajla denenmedi | `install.sh` sonrası `docker compose ps` ile sağlığını, bir cihaz kaydıyla olay akışını doğrulayın |
 | **OpenSearch** | Protokol taklit sunucuyla sınandı | Bir log kaynağı bağlayıp Log arama'yı deneyin |
-| **Docker imajının derlenmesi** | `Dockerfile` bu ortamda derlenemedi (Docker Hub kapalıydı); aynı ikili dosya ve konsol farklı bir taban imajla çalıştırıldı | İlk `install.sh` çalıştırması bunu sınar |
+| **`Dockerfile` ile çıkan imaj** | GitHub Actions'ta her gönderimde derleniyor, ama bu imajla tam kurulum denenmedi; kurulum testi aynı ikili dosya ve konsolla, farklı bir taban imajda yapıldı | İlk `install.sh` çalıştırması bunu sınar |
 | **Kubernetes** | Helm şablonları Kubernetes 1.30 şemasıyla doğrulandı, kümeye kurulmadı | Test kümesinde kurun |
 | **Entra ID, Active Directory, MSRC, KEV/EPSS, SMTP, Teams/Slack** | Gerçek servislere bağlanılmadı | Her birini kendi hesabınızla bir kez deneyin |
 
