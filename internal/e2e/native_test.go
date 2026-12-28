@@ -103,7 +103,8 @@ func TestNativeAgent(t *testing.T) {
 	dev := func() obj { return admin.ok(t, "GET", "/devices/"+id, nil) }
 	step := func(name string, f func(t *testing.T)) {
 		if !t.Run(name, f) {
-			t.Log("devam ediliyor: sonraki adımlar da görülsün")
+			b, _ := os.ReadFile(filepath.Join(dataDir, "agent.log"))
+			t.Logf("%s: agent günlüğü:\n%s", name, b[max(0, len(b)-5000):])
 		}
 	}
 
@@ -172,10 +173,16 @@ func TestNativeAgent(t *testing.T) {
 		// Aynı yazılımın yeni sürümü yama kataloğundan gelir.
 		p2, det2 := testPackage(t, name, "2.0.0")
 		pk2 := uploadAs(t, p2, name+pkgExt, name, "2.0.0", pkgType, det2)
-		pa := addPatch(t, 7, "", obj{"title": name + " 2.0", "os_type": osType, "cves": []string{}, "detection": obj{"type": "app", "name": detName(name), "fixed_version": "2.0.0"}, "install": obj{"package_type": pkgType}, "content_hash": pk2["content_hash"]})
+		pa := addPatch(t, 7, "", obj{"title": name + " 2.0", "os_type": osType, "cves": []string{}, "detection": obj{"type": "app", "name": detName(name), "fixed_version": "2.0.0"}, "install": obj{"package_type": pkgType}, "download_url": "https://yama.kurum.local/" + name + pkgExt, "sha256": pk2["content_hash"]})
+		// Aynı içerik paket deposunda zaten var; yama kaydı onu kullanır.
+		if _, err := st.Apps["patch"].DB.Exec(context.Background(), "UPDATE patch_catalog SET content_state='ready' WHERE id=$1", pa); err != nil {
+			t.Fatal(err)
+		}
 		admin.ok(t, "POST", "/patch-scans", obj{"target": obj{"type": "device", "ids": []string{id}}})
 		wait(t, "eksik yama bulundu", 4*time.Minute, func() bool { return admin.list(t, "/patches?limit=200").find("id", pa)["missing_count"].(float64) == 1 })
-		mustDone(t, deploy(t, pk2, id, "install"))
+		admin.ok(t, "POST", "/patch-deployments", obj{"name": "Yama " + name, "patch_ids": []string{pa}, "target": obj{"type": "device", "ids": []string{id}}, "reboot_policy": "never"})
+		wait(t, "yama kuruldu", 5*time.Minute, func() bool { return installedVersion(name) == "2.0.0" })
+		wait(t, "yama eksik değil", 3*time.Minute, func() bool { return admin.list(t, "/patches?limit=200").find("id", pa)["missing_count"].(float64) == 0 })
 		if v := installedVersion(name); v != "2.0.0" {
 			t.Fatalf("yükseltme sonrası sürüm: %q", v)
 		}

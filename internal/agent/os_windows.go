@@ -456,18 +456,22 @@ func (win) Isolate(ctx context.Context, on bool, hosts []string) error {
 	port := "443"
 	for _, h := range hosts {
 		ip, p, _ := net.SplitHostPort(h)
-		ips, port = append(ips, ip), p
+		if port = p; !net.ParseIP(ip).IsLoopback() { // geri döngü adresi süzülmez, netsh de kabul etmez
+			ips = append(ips, ip)
+		}
 	}
-	for _, a := range [][]string{
-		{"advfirewall", "firewall", "set", "rule", "name=all", "new", "enable=no"},
-		{"advfirewall", "firewall", "add", "rule", "name=" + isoRule, "dir=out", "action=allow", "protocol=TCP", "remoteip=" + strings.Join(ips, ","), "remoteport=" + port},
+	allow := [][]string{}
+	if len(ips) > 0 {
+		allow = append(allow, []string{"advfirewall", "firewall", "add", "rule", "name=" + isoRule, "dir=out", "action=allow", "protocol=TCP", "remoteip=" + strings.Join(ips, ","), "remoteport=" + port})
+	}
+	for _, a := range append(append([][]string{{"advfirewall", "firewall", "set", "rule", "name=all", "new", "enable=no"}}, allow...), [][]string{
 		{"advfirewall", "firewall", "add", "rule", "name=" + isoRule + "-DNS", "dir=out", "action=allow", "protocol=UDP", "remoteport=53"},
 		{"advfirewall", "firewall", "add", "rule", "name=" + isoRule + "-DHCP", "dir=out", "action=allow", "protocol=UDP", "localport=68", "remoteport=67"},
 		{"advfirewall", "set", "allprofiles", "state", "on"},
-		{"advfirewall", "set", "allprofiles", "firewallpolicy", "blockinbound,blockoutbound"}} {
-		if r := run(ctx, 2*time.Minute, "", "netsh.exe", a...); r.Err != nil {
+		{"advfirewall", "set", "allprofiles", "firewallpolicy", "blockinbound,blockoutbound"}}...) {
+		if r := run(ctx, 5*time.Minute, "", "netsh.exe", a...); r.Err != nil {
 			_ = win{}.Isolate(ctx, false, nil)
-			return errors.New("Ağ yalıtılamadı")
+			return fmt.Errorf("Ağ yalıtılamadı: %s", r.Log)
 		}
 	}
 	return nil

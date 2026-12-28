@@ -72,11 +72,12 @@ jobs:
         with: { go-version-file: go.mod }
       - name: PostgreSQL ve Redis
         run: |
+          export LC_ALL=en_US.UTF-8 # PostgreSQL macOS'ta yerel ayar olmadan açılmaz
           brew install -q postgresql@17 redis 2>&1 | tail -3
           B=$(brew --prefix postgresql@17)/bin
           "$B/initdb" -D /tmp/lmspg -U postgres -A trust -E UTF8 --locale=C | tail -1
           printf 'port=55432\nmax_connections=400\nfsync=off\nunix_socket_directories=/tmp\n' >> /tmp/lmspg/postgresql.conf
-          "$B/pg_ctl" -D /tmp/lmspg -l /tmp/lmspg.log -w start
+          "$B/pg_ctl" -D /tmp/lmspg -l /tmp/lmspg.log -w start || { cat /tmp/lmspg.log; exit 1; }
           redis-server --port 56379 --save "" --daemonize yes
           echo LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres >> "$GITHUB_ENV"
           echo LMS_TEST_REDIS=redis://127.0.0.1:56379/0 >> "$GITHUB_ENV"

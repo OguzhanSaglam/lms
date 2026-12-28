@@ -124,8 +124,8 @@ func extraPackages(t *testing.T, id, name string) {}
 
 func checkUpdates(t *testing.T, id, osType string) {
 	v := agent.Native().OSVersion()
-	yes := addPatch(t, 5, "", obj{"title": "Kurulu macOS", "os_type": osType, "cves": []string{}, "detection": obj{"type": "macos", "fixed_version": v}})
-	no := addPatch(t, 5, "", obj{"title": "Yeni macOS", "os_type": osType, "cves": []string{}, "detection": obj{"type": "macos", "fixed_version": "99.1"}})
+	yes := addPatch(t, 5, "", obj{"title": "Kurulu macOS", "os_type": osType, "cves": []string{}, "detection": obj{"type": "macos", "name": "macOS", "fixed_version": v}})
+	no := addPatch(t, 5, "", obj{"title": "Yeni macOS", "os_type": osType, "cves": []string{}, "detection": obj{"type": "macos", "name": "macOS", "fixed_version": "99.1"}})
 	admin.ok(t, "POST", "/patch-scans", obj{"target": obj{"type": "device", "ids": []string{id}}})
 	wait(t, "eksik sürüm", 4*time.Minute, func() bool { return admin.list(t, "/patches?limit=200").find("id", no)["missing_count"].(float64) == 1 })
 	if n := admin.list(t, "/patches?limit=200").find("id", yes)["missing_count"].(float64); n != 0 {

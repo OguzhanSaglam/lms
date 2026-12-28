@@ -2,6 +2,8 @@ package agent
 
 import (
 	"image"
+	"unicode/utf16"
+	"unsafe"
 
 	"github.com/kbinani/screenshot"
 	"golang.org/x/sys/windows"
@@ -14,6 +16,32 @@ var (
 	keybdEvent   = user32.NewProc("keybd_event")
 	vkKeyScan    = user32.NewProc("VkKeyScanW")
 )
+
+var sendInput = user32.NewProc("SendInput")
+
+// keyInput, SendInput'un klavye için beklediği INPUT yapısıdır (64 bit).
+type keyInput struct {
+	typ   uint32
+	_     uint32
+	vk    uint16
+	scan  uint16
+	flags uint32
+	time  uint32
+	_     uint32
+	extra uintptr
+	_     [8]byte
+}
+
+func typeUnicode(s string) {
+	const keyboard, unicode, up = 1, 4, 2
+	var in []keyInput
+	for _, u := range utf16.Encode([]rune(s)) {
+		in = append(in, keyInput{typ: keyboard, scan: u, flags: unicode}, keyInput{typ: keyboard, scan: u, flags: unicode | up})
+	}
+	if len(in) > 0 {
+		_, _, _ = sendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+	}
+}
 
 type screen struct{}
 
@@ -40,7 +68,8 @@ func (*screen) input(e inputEvent) {
 		var mods uintptr
 		if r := []rune(e.Key); !ok && len(r) == 1 {
 			x, _, _ := vkKeyScan.Call(uintptr(uint16(r[0])))
-			if int16(x) == -1 {
+			if r[0] > 0xffff || int16(x) == -1 { // etkin klavye düzeninde olmayan karakter (ör. İngilizce klavyede ş)
+				typeUnicode(e.Key)
 				return
 			}
 			vk, mods = x&0xff, x>>8&7

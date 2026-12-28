@@ -79,7 +79,7 @@ func servicePID() int {
 }
 
 func listening(pid int) string {
-	return psh(fmt.Sprintf("Get-NetTCPConnection -State Listen -OwningProcess %d -ErrorAction SilentlyContinue | %%{$_.LocalPort}", pid))
+	return psh(fmt.Sprintf("@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue|?{$_.OwningProcess -eq %d}|%%{$_.LocalPort}) -join ',';exit 0", pid))
 }
 
 // Sıradan kullanıcılar cihaz anahtarını okuyamamalı, indirilen paketi değiştirememeli.
