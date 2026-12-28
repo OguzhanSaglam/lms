@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: "lms-agent-*" }
   macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel # iki mimariyi de derler; Apple silicon makineleri için uzun sıra oluşuyor
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
