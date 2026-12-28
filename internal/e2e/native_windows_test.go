@@ -326,6 +326,12 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	t.Cleanup(func() { _ = c.Process.Kill() })
 	wait(t, "yazı penceresi", time.Minute, func() bool { _, err := os.Stat(out + ".hazir"); return err == nil })
 	time.Sleep(time.Second)
+	// Windows 11 sınama makinesinde sistemin tam ekran karşılama/soru pencereleri (WWAHost, PickerHost) her şeyin
+	// önünde durur ve tıklamayı alır. Hangileri olduğu günlüğe yazılıp kapatılır.
+	if o := psh(`Get-CimInstance Win32_Process -Filter "Name='PickerHost.exe' or Name='WWAHost.exe'"|%{$_.CommandLine;Stop-Process -Force -Id $_.ProcessId}`); o != "" {
+		t.Log("kapatılan sistem pencereleri:", o)
+		time.Sleep(3 * time.Second)
+	}
 	click(0.5, 0.42) // pencere ekranın ortasındadır
 	t.Log("UAC:", psh(`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA`), "pencere:", windowInfo(c.Process.Pid))
 	keys("A", "ş", "1", "x", "Backspace", "Enter")

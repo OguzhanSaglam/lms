@@ -39,7 +39,11 @@ jobs:
           & "$bin\pg_ctl.exe" register -N lmspg -D C:\lmspg\data; Start-Service lmspg
           curl.exe -fsSL -o redis.zip https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip
           Expand-Archive redis.zip C:\redis
-          Start-Process C:\redis\redis-server.exe -ArgumentList '--port 56379 --save ""' -WindowStyle Hidden
+          Set-Content C:\redis\lms.conf 'port 56379','bind 127.0.0.1','save ""'
+          icacls C:\redis /grant 'NETWORK SERVICE:(OI)(CI)F' /T /Q | Out-Null
+          C:\redis\redis-server.exe --service-install C:\redis\lms.conf --service-name lmsredis; Start-Service lmsredis
+          $ok=$false; foreach ($i in 1..30) { if ((C:\redis\redis-cli.exe -p 56379 ping) -eq 'PONG') { $ok=$true; break }; Start-Sleep 1 }
+          if (-not $ok) { throw 'Redis açılmadı' }
           "LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres", "LMS_TEST_REDIS=redis://127.0.0.1:56379/0" | Add-Content $env:GITHUB_ENV
       - name: Kurulum paketi (MSI)
         run: |
@@ -53,7 +57,6 @@ jobs:
         run: |
           New-Item -ItemType Directory shots | Out-Null
           $env:LMS_NATIVE='1'; $env:LMS_AGENT_PKG="$PWD\lms-agent.msi"; $env:LMS_SHOTS="$PWD\shots"
-          Stop-Process -Name PickerHost -Force -ErrorAction SilentlyContinue
           go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
       - uses: actions/upload-artifact@v4
         if: always()
