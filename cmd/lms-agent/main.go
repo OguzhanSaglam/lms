@@ -154,6 +154,7 @@ func loop(ctx context.Context, dir string) error {
 		_ = f.Truncate(0)
 	}
 	log := slog.New(slog.NewJSONHandler(io.MultiWriter(f, os.Stderr), nil))
+	slog.SetDefault(log)
 	a, err := agent.New(dir, log, agent.Native())
 	if err != nil {
 		return err

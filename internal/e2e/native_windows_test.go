@@ -330,7 +330,7 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	// Bunlar her şeyin önünde durup tıklamayı alır. On saniye boyunca yenisi görülmeyene kadar kapatılırlar.
 	for i, quiet := 0, 0; quiet < 5 && i < 45; i++ {
 		quiet++
-		if o := psh(`Get-Process WWAHost,PickerHost,SnippingTool -EA 0|%{$_.ProcessName;Stop-Process -Force -Id $_.Id}`); o != "" {
+		if o := psh(`Get-Process WWAHost,PickerHost,SnippingTool,mspaint -EA 0|%{$_.ProcessName;Stop-Process -Force -Id $_.Id};exit 0`); o != "" {
 			t.Log("kapatılan sistem penceresi:", strings.Fields(o))
 			quiet = 0
 		}
@@ -338,6 +338,12 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	}
 	click(0.5, 0.42) // pencere ekranın ortasındadır
 	time.Sleep(500 * time.Millisecond)
+	helper, _ := strconv.Atoi(psh(`(Get-CimInstance Win32_Process -Filter "Name='lms-agent.exe'"|?{$_.CommandLine -match 'capture-helper'}|select -First 1).ProcessId`))
+	hi, wi := integrity(helper), integrity(c.Process.Pid)
+	t.Logf("bütünlük düzeyi: yardımcı 0x%x, pencere 0x%x", hi, wi)
+	if hi < wi {
+		t.Error("yakalama yardımcısı yönetici penceresini denetleyemez")
+	}
 	t.Log("UAC:", psh(`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA`), "pencere:", windowInfo(c.Process.Pid))
 	keys("A", "ş", "1", "x", "Backspace", "Enter")
 	time.Sleep(time.Second)
@@ -347,6 +353,27 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	wait(t, "yazılan metin", 30*time.Second, func() bool { _, err := os.Stat(out); return err == nil })
 	time.Sleep(200 * time.Millisecond)
 	return string(read(t, out))
+}
+
+// integrity, sürecin bütünlük düzeyidir: 0x2000 orta, 0x3000 yüksek (yönetici), 0x4000 sistem.
+func integrity(pid int) uint32 {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return 0
+	}
+	defer windows.CloseHandle(h)
+	var tok windows.Token
+	if windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok) != nil {
+		return 0
+	}
+	defer tok.Close()
+	b := make([]uint64, 16)
+	var n uint32
+	if windows.GetTokenInformation(tok, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&b[0])), 128, &n) != nil {
+		return 0
+	}
+	sid := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&b[0])).Label.Sid
+	return sid.SubAuthority(uint32(sid.SubAuthorityCount()) - 1)
 }
 
 // windowInfo, önde duran süreci, tıklanan noktadaki pencereyi ve görünen pencereleri önden arkaya döndürür.
