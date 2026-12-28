@@ -102,6 +102,11 @@ func TestNativeAgent(t *testing.T) {
 	}
 	dev := func() obj { return admin.ok(t, "GET", "/devices/"+id, nil) }
 	step := func(name string, f func(t *testing.T)) {
+		if code, r := admin.do("POST", "/auth/refresh", obj{}); code == 200 { // erişim anahtarı 10 dakika geçerli, sınama daha uzun sürer
+			admin.token = str(r["access_token"])
+		} else {
+			t.Fatal("oturum yenilenemedi", code, r)
+		}
 		if !t.Run(name, f) {
 			b, _ := os.ReadFile(filepath.Join(dataDir, "agent.log"))
 			t.Logf("%s: agent günlüğü:\n%s", name, b[max(0, len(b)-5000):])

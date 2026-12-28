@@ -4,6 +4,7 @@ on:
   push: { branches: [main, native-agent] }
   pull_request:
 permissions: { contents: read }
+concurrency: { group: "native-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
     name: ${{ matrix.name }}
@@ -73,8 +74,13 @@ jobs:
       - name: PostgreSQL ve Redis
         run: |
           export LC_ALL=en_US.UTF-8 # PostgreSQL macOS'ta yerel ayar olmadan açılmaz
-          brew install -q postgresql@17 redis 2>&1 | tail -3
-          B=$(brew --prefix postgresql@17)/bin
+          if [ "$(uname -m)" = arm64 ]; then
+            brew install -q postgresql@17 redis 2>&1 | tail -3
+            B=$(brew --prefix postgresql@17)/bin
+          else # Homebrew Intel için hazır paket yayımlamıyor; kaynaktan derlemek bir saati aşıyor
+            curl -fsSL -o pg.zip https://get.enterprisedb.com/postgresql/postgresql-16.10-1-osx-binaries.zip && unzip -q pg.zip -d /tmp/pg && B=/tmp/pg/pgsql/bin
+            curl -fsSL https://download.redis.io/releases/redis-7.2.10.tar.gz | tar xz -C /tmp && make -s -j4 -C /tmp/redis-7.2.10 BUILD_TLS=no redis-server >/dev/null 2>&1 && sudo cp /tmp/redis-7.2.10/src/redis-server /usr/local/bin/
+          fi
           "$B/initdb" -D /tmp/lmspg -U postgres -A trust -E UTF8 --locale=C | tail -1
           printf 'port=55432\nmax_connections=400\nfsync=off\nunix_socket_directories='"'"'/tmp'"'"'\n' >> /tmp/lmspg/postgresql.conf
           "$B/pg_ctl" -D /tmp/lmspg -l /tmp/lmspg.log -w start || { cat /tmp/lmspg.log; exit 1; }
