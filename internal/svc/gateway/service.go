@@ -225,11 +225,12 @@ func (s *svc) routes(mux *http.ServeMux) {
 			return
 		}
 		in["ip"] = ip
-		var out json.RawMessage
+		out := map[string]any{}
 		if err := s.Call(r.Context(), "endpoint-core", "POST", "/internal/v1/enroll", in, &out); err != nil {
 			s.Fail(w, r, err)
 			return
 		}
+		out["update_key"], out["lang"] = strings.TrimSpace(s.Cfg["AGENT_UPDATE_PUBLIC_KEY"]), s.Cfg.Str("LMS_LANG", "tr")
 		write(w, 201, out)
 	})
 	mux.HandleFunc("GET /agent/v1/content/{hash}", s.content)
@@ -336,7 +337,7 @@ func (s *svc) refresh(_ http.ResponseWriter, r *http.Request, pr peer) (any, int
 	next := NextPoll(pr.id, s.interval)
 	out["next_poll_after_sec"] = int(next.Seconds())
 	out["renew_certificate"] = time.Until(pr.notAfter) < s.Cfg.Dur("RENEW_BEFORE", 30*24*time.Hour)
-	out["server_time"] = time.Now().UTC()
+	out["server_time"], out["lang"] = time.Now().UTC(), s.Cfg.Str("LMS_LANG", "tr")
 	if v, ok := in["os_type"].(string); ok {
 		if c, err := s.loadCatalog(r.Context(), v); err == nil {
 			var h struct {

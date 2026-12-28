@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -74,8 +76,39 @@ type Platform interface {
 	CommandLine(pid int) string
 	Health(ctx context.Context) map[string]any
 	Consent(ctx context.Context, admin, reason string, recorded bool) (granted bool, user string)
-	// CaptureCommand, ekranı yakalayan yardımcı süreci etkin kullanıcının oturumunda hazırlar.
-	CaptureCommand(ctx context.Context) (*exec.Cmd, error)
+	// Capture, ekranı yakalayan yardımcı süreci etkin kullanıcının oturumunda başlatır.
+	Capture(ctx context.Context) (*capture, error)
+}
+
+var errNoDesktop = errors.New("açık bir masaüstü oturumu yok")
+
+// capture, çalışan yakalama yardımcısıdır: In'e girdi olayları yazılır, Out'tan kareler, Err'den kullanıcıya gösterilecek uyarılar okunur.
+type capture struct {
+	In   io.WriteCloser
+	Out  io.ReadCloser
+	Err  io.ReadCloser
+	Stop func()
+}
+
+func startCapture(c *exec.Cmd) (*capture, error) {
+	in, e1 := c.StdinPipe()
+	out, e2 := c.StdoutPipe()
+	er, e3 := c.StderrPipe()
+	if err := errors.Join(e1, e2, e3); err != nil {
+		return nil, err
+	}
+	if err := c.Start(); err != nil {
+		return nil, err
+	}
+	return &capture{In: in, Out: out, Err: er, Stop: func() { _ = in.Close(); _ = c.Process.Kill(); _ = c.Wait() }}, nil
+}
+
+// withExt, dosyaya kurucuların beklediği uzantıyı verir: Windows uzantısız .exe çalıştırmaz, macOS uzantısız .pkg açmaz.
+func withExt(file, ext string) (string, error) {
+	if file == "" || ext == "" || strings.EqualFold(filepath.Ext(file), ext) {
+		return file, nil
+	}
+	return file + ext, os.Rename(file, file+ext)
 }
 
 func run(ctx context.Context, timeout time.Duration, stdin string, name string, args ...string) Result {
@@ -93,10 +126,10 @@ func run(ctx context.Context, timeout time.Duration, stdin string, name string, 
 	var ee *exec.ExitError
 	switch {
 	case ctx.Err() == context.DeadlineExceeded:
-		r.Exit, r.Err = -1, fmt.Errorf("%s süre sınırını aştı", name)
+		r.Exit, r.Err = -1, errors.New(tr("%s süre sınırını aştı", name))
 	case errors.As(err, &ee):
 		r.Exit = ee.ExitCode()
-		r.Err = fmt.Errorf("çıkış kodu %d", r.Exit)
+		r.Err = errors.New(tr("çıkış kodu %d", r.Exit))
 	case err != nil:
 		r.Exit, r.Err = -1, err
 	}

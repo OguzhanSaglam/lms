@@ -54,6 +54,7 @@ func (a *App) Empty(ctx context.Context, table string) (bool, error) {
 }
 
 var english = map[string]string{
+	"macOS anahtar zinciri dökülmeye çalışıldı":                          "Attempt to dump the macOS keychain",
 	"0 ile 100 arasında olmalı":                                          "must be between 0 and 100",
 	"0 ile 6 arasında olmalı":                                            "must be between 0 and 6",
 	"1 ile 300 karakter arasında olmalı":                                 "must be between 1 and 300 characters",

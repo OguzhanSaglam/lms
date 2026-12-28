@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,8 +26,19 @@ func osName() string {
 }
 
 func main() {
+	agent.SetLang(systemLang())
+	if len(os.Args) > 1 && os.Args[1] == "capture-helper" {
+		if len(os.Args) > 2 {
+			agent.SetLang(os.Args[2])
+		}
+		if err := agent.CaptureHelper(context.Background(), os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, agent.TrError(err)) // destek uzmanına iletilir
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "hata:", err)
+		fmt.Fprintln(os.Stderr, agent.Tr("hata")+":", agent.TrError(err))
 		os.Exit(1)
 	}
 }
@@ -36,21 +48,37 @@ func run(args []string) error {
 		return errors.New("kullanım: lms-agent install --server URL --code KOD [--ca ca.pem] | run | uninstall | status")
 	}
 	fs := flag.NewFlagSet(args[0], flag.ExitOnError)
-	dir := fs.String("dir", defaultDir(), "veri klasörü")
-	server := fs.String("server", "", "agent-gateway adresi, ör. https://agent.kurum.local")
-	code := fs.String("code", "", "kayıt kodu")
-	ca := fs.String("ca", "", "CA sertifikası dosyası")
-	noService := fs.Bool("no-service", false, "yalnızca kaydet, servis kurma")
+	tr := agent.Tr
+	dir := fs.String("dir", defaultDir(), tr("veri klasörü"))
+	server := fs.String("server", "", tr("agent-gateway adresi, ör. https://agent.kurum.local"))
+	code := fs.String("code", "", tr("kayıt kodu"))
+	ca := fs.String("ca", "", tr("CA sertifikası dosyası"))
+	noService := fs.Bool("no-service", false, tr("yalnızca kaydet, servis kurma"))
+	keep := fs.Bool("keep-binary", false, tr("program dosyasını silme (kurulum paketi siler)"))
 	_ = fs.Parse(args[1:])
 	switch args[0] {
-	case "capture-helper":
-		return agent.CaptureHelper(context.Background(), os.Stdin, os.Stdout)
+	case "setup":
+		// Kurulum paketi (pkg) bittikten sonra çağırır: kayıtlıysa servisi yeniler, setup.json bırakılmışsa kaydeder.
+		if _, err := os.Stat(filepath.Join(*dir, "identity.json")); err == nil {
+			return installService(*dir)
+		}
+		p := filepath.Join(*dir, "setup.json")
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil // elle kaydedilecek
+		}
+		var c struct{ Server, Code, CA string }
+		if err := json.Unmarshal(b, &c); err != nil {
+			return err
+		}
+		if err := enroll(*dir, c.Server, c.Code, c.CA); err != nil {
+			return err
+		}
+		_ = os.Remove(p) // kod tekrar kullanılamasın
+		return installService(*dir)
 	case "install":
 		if *server == "" || *code == "" {
 			return errors.New("--server ve --code gerekli")
-		}
-		if err := os.MkdirAll(*dir, 0o700); err != nil {
-			return err
 		}
 		if _, err := os.Stat(filepath.Join(*dir, "identity.json")); err == nil {
 			return errors.New("bu cihaz zaten kayıtlı; önce 'lms-agent uninstall' çalıştırın")
@@ -62,22 +90,16 @@ func run(args []string) error {
 				return err
 			}
 		}
-		n := agent.Native()
-		id, key, err := agent.Enroll(context.Background(), *server, string(pem), *code, map[string]any{"serial_number": n.Serial(), "os_info": map[string]string{"type": osName(), "version": n.OSVersion()}})
-		if err != nil {
+		if err := enroll(*dir, *server, *code, string(pem)); err != nil {
 			return err
 		}
-		if err := agent.SaveIdentity(*dir, id, key); err != nil {
-			return err
-		}
-		fmt.Println("Cihaz kaydedildi:", id.DeviceID)
 		if *noService {
 			return nil
 		}
 		return installService(*dir)
 	case "uninstall":
-		if err := uninstallService(); err != nil {
-			fmt.Fprintln(os.Stderr, "uyarı:", err)
+		if err := uninstallService(*keep); err != nil {
+			fmt.Fprintln(os.Stderr, tr("uyarı")+":", agent.TrError(err))
 		}
 		return os.RemoveAll(*dir)
 	case "status":
@@ -85,7 +107,7 @@ func run(args []string) error {
 		if err != nil {
 			return errors.New("cihaz kayıtlı değil")
 		}
-		fmt.Printf("Sürüm: %s\nCihaz: %s\nSunucu: %s\n", agent.Version, id.DeviceID, id.Server)
+		fmt.Print(tr("Sürüm: %s\nCihaz: %s\nSunucu: %s\n", agent.Version, id.DeviceID, id.Server))
 		return nil
 	case "run":
 		return serve(*dir)
@@ -93,8 +115,27 @@ func run(args []string) error {
 	return errors.New("bilinmeyen komut: " + args[0])
 }
 
+func enroll(dir, server, code, caPEM string) error {
+	if err := agent.SecureDir(dir); err != nil {
+		return err
+	}
+	n := agent.Native()
+	id, key, err := agent.Enroll(context.Background(), server, caPEM, code, map[string]any{"serial_number": n.Serial(), "os_info": map[string]string{"type": osName(), "version": n.OSVersion()}})
+	if err != nil {
+		return err
+	}
+	if err := agent.SaveIdentity(dir, id, key); err != nil {
+		return err
+	}
+	fmt.Println(agent.Tr("Cihaz kaydedildi: %s", id.DeviceID))
+	return nil
+}
+
 // loop, agent'ı ctx bitene ya da cihaz emekliye ayrılana kadar çalıştırır.
 func loop(ctx context.Context, dir string) error {
+	if err := agent.SecureDir(dir); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(filepath.Join(dir, "agent.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err

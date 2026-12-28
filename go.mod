@@ -16,6 +16,7 @@ replace (
 
 require (
 	github.com/coder/websocket v1.8.17
+	github.com/ebitengine/purego v0.11.3
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0

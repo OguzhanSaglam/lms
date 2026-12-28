@@ -31,7 +31,7 @@ func (a *Agent) update(ctx context.Context, t task) {
 		return // yeni sürümün sınanması ya da geri alma sürüyor; sonucu confirmUpdate bildirir
 	}
 	if Version == p.Version {
-		a.finish(t, Result{Log: "Sürüm zaten " + Version}, nil)
+		a.finish(t, Result{Log: tr("Sürüm zaten %s", Version)}, nil)
 		return
 	}
 	if err := VerifyUpdate(UpdateKey, p.Version, p.Hash, p.Sig); err != nil {
@@ -107,9 +107,9 @@ func (a *Agent) confirmUpdate() {
 			err := a.client().Do(ctx, "POST", "/refresh", map[string]any{"agent_version": Version}, nil)
 			cancel()
 			if err == nil {
-				res := Result{Log: "Sürüm " + Version}
+				res := Result{Log: tr("Sürüm %s", Version)}
 				if Version != u.Version {
-					res.Err = fmt.Errorf("beklenen sürüm %s, çalışan %s", u.Version, Version)
+					res.Err = errors.New(tr("beklenen sürüm %s, çalışan %s", u.Version, Version))
 				}
 				a.finish(task{ID: u.Task, Type: "agent.update"}, res, nil)
 				_ = a.st.set("update_pending", map[string]any{})

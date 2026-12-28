@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 
@@ -84,27 +83,10 @@ func (win) OSVersion() string {
 
 func (win) Serial() string {
 	r := ps(context.Background(), time.Minute, "", "(Get-CimInstance Win32_BIOS).SerialNumber")
-	return strings.TrimSpace(r.Log)
-}
-
-func netFacts() map[string]any {
-	var ips, macs []string
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
-			continue
-		}
-		if m := i.HardwareAddr.String(); m != "" {
-			macs = append(macs, m)
-		}
-		as, _ := i.Addrs()
-		for _, a := range as {
-			if n, ok := a.(*net.IPNet); ok && !n.IP.IsLinkLocalUnicast() {
-				ips = append(ips, n.IP.String())
-			}
-		}
+	if r.Err != nil {
+		return ""
 	}
-	return map[string]any{"addresses": ips, "mac_addresses": macs}
+	return strings.TrimSpace(r.Log)
 }
 
 func (w win) Facts() (hw, osi, nw map[string]any) {
@@ -116,16 +98,46 @@ func (w win) Facts() (hw, osi, nw map[string]any) {
 	return hw, map[string]any{"version": w.OSVersion(), "hostname": host, "build": regStr(registry.LOCAL_MACHINE, cv, "CurrentBuildNumber")}, netFacts()
 }
 
+// sessions, oturum açmış kullanıcıları verir; etkin olan (konsol ya da uzak masaüstü) başta gelir.
+func sessions() (ids []uint32, users []string) {
+	var p *windows.WTS_SESSION_INFO
+	var n uint32
+	if windows.WTSEnumerateSessions(0, 0, 1, &p, &n) != nil {
+		return
+	}
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(p)))
+	console := windows.WTSGetActiveConsoleSessionId()
+	for _, x := range unsafe.Slice(p, n) {
+		if x.State != windows.WTSActive {
+			continue
+		}
+		var buf *uint16
+		var size uint32
+		const userName = 5 // WTSUserName
+		if ok, _, _ := querySession.Call(0, uintptr(x.SessionID), userName, uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&size))); ok == 0 {
+			continue
+		}
+		u := windows.UTF16PtrToString(buf)
+		windows.WTSFreeMemory(uintptr(unsafe.Pointer(buf)))
+		if u == "" {
+			continue // oturum açma ekranı
+		}
+		if x.SessionID == console {
+			ids, users = append([]uint32{x.SessionID}, ids...), append([]string{u}, users...)
+		} else {
+			ids, users = append(ids, x.SessionID), append(users, u)
+		}
+	}
+	return
+}
+
 func (win) Users() []User {
-	r := ps(context.Background(), time.Minute, "", "(Get-CimInstance Win32_ComputerSystem).UserName")
-	u := strings.TrimSpace(r.Log)
-	if i := strings.LastIndex(u, `\`); i >= 0 {
-		u = u[i+1:]
+	res := []User{}
+	_, us := sessions()
+	for i, u := range us {
+		res = append(res, User{u, i == 0})
 	}
-	if r.Err != nil || u == "" {
-		return []User{}
-	}
-	return []User{{u, true}}
+	return res
 }
 
 func (win) Software(context.Context) ([]Software, error) {
@@ -197,6 +209,11 @@ func msiResult(r Result) Result {
 }
 
 func (win) InstallPackage(ctx context.Context, typ, file, args string) Result {
+	file, err := withExt(file, map[string]string{"msi": ".msi", "exe": ".exe", "script": ".ps1"}[typ])
+	if err != nil {
+		return Result{Exit: -1, Err: err}
+	}
+	defer os.Remove(file)
 	switch typ {
 	case "msi":
 		log := file + ".log"
@@ -209,12 +226,7 @@ func (win) InstallPackage(ctx context.Context, typ, file, args string) Result {
 	case "exe":
 		return msiResult(run(ctx, 2*time.Hour, "", file, split(args)...))
 	case "script":
-		p := file + ".ps1"
-		if err := os.Rename(file, p); err != nil {
-			return Result{Exit: -1, Err: err}
-		}
-		defer os.Remove(p)
-		return run(ctx, 2*time.Hour, "", "powershell.exe", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", p}, split(args)...)...)
+		return run(ctx, 2*time.Hour, "", "powershell.exe", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file}, split(args)...)...)
 	}
 	return Result{Exit: -1, Err: errUnsupported}
 }
@@ -222,6 +234,11 @@ func (win) InstallPackage(ctx context.Context, typ, file, args string) Result {
 func (w win) UninstallPackage(ctx context.Context, typ, _, file, args string) Result {
 	switch typ {
 	case "msi":
+		file, err := withExt(file, ".msi")
+		if err != nil {
+			return Result{Exit: -1, Err: err}
+		}
+		defer os.Remove(file)
 		return msiResult(run(ctx, 2*time.Hour, "", "msiexec.exe", append([]string{"/x", file, "/qn", "/norestart"}, split(args)...)...))
 	case "exe", "script":
 		return w.InstallPackage(ctx, typ, file, args)
@@ -258,7 +275,13 @@ func (win) UninstallPatch(ctx context.Context, _ string, d Detection) Result {
 	if d.Type != "kb" {
 		return Result{Exit: -1, Err: errUnsupported}
 	}
-	return msiResult(run(ctx, 2*time.Hour, "", "wusa.exe", "/uninstall", "/kb:"+strings.TrimPrefix(strings.ToUpper(d.Name), "KB"), "/quiet", "/norestart"))
+	kb := strings.TrimPrefix(strings.ToUpper(d.Name), "KB")
+	if _, err := strconv.Atoi(kb); err != nil {
+		return Result{Exit: -1, Err: errors.New("KB numarası geçersiz")}
+	}
+	// wusa /uninstall /quiet yeni Windows sürümlerinde sessizce hiçbir şey yapmaz; paket DISM ile kaldırılır.
+	r := ps(ctx, 2*time.Hour, "", `$kb='KB`+kb+`';$p=@(Get-WindowsPackage -Online|?{$_.PackageState -eq 'Installed'}|?{$_.PackageName -match $kb -or ($_.PackageName -match 'RollupFix' -and (Get-WindowsPackage -Online -PackageName $_.PackageName).SupportInformation -match $kb.Substring(2))});if(-not $p){Write-Output "$kb kaldırılabilir bir paket olarak bulunamadı";exit 4};$re=$false;foreach($x in $p){$r=Remove-WindowsPackage -Online -NoRestart -PackageName $x.PackageName;if($r.RestartNeeded){$re=$true}};if($re){exit 3010}`)
+	return msiResult(r)
 }
 
 func (win) Reboot(min int, msg string) error {
@@ -266,15 +289,16 @@ func (win) Reboot(min int, msg string) error {
 }
 
 var (
-	wts         = windows.NewLazySystemDLL("wtsapi32.dll")
-	sendMessage = wts.NewProc("WTSSendMessageW")
+	wts          = windows.NewLazySystemDLL("wtsapi32.dll")
+	sendMessage  = wts.NewProc("WTSSendMessageW")
+	querySession = wts.NewProc("WTSQuerySessionInformationW")
 )
 
 // messageBox, servis oturumundan etkin kullanıcının masaüstünde pencere gösterir ve yanıtını döndürür.
-func messageBox(title, text string, style, timeoutSec uint32, wait bool) (uint32, bool) {
-	ses := windows.WTSGetActiveConsoleSessionId()
-	if ses == 0xFFFFFFFF {
-		return 0, false
+func messageBox(title, text string, style, timeoutSec uint32, wait bool) (uint32, string) {
+	ids, us := sessions()
+	if len(ids) == 0 {
+		return 0, ""
 	}
 	t, _ := windows.UTF16FromString(title)
 	m, _ := windows.UTF16FromString(text)
@@ -283,45 +307,128 @@ func messageBox(title, text string, style, timeoutSec uint32, wait bool) (uint32
 	if wait {
 		w = 1
 	}
-	r, _, _ := sendMessage.Call(0, uintptr(ses), uintptr(unsafe.Pointer(&t[0])), uintptr((len(t)-1)*2), uintptr(unsafe.Pointer(&m[0])), uintptr((len(m)-1)*2), uintptr(style), uintptr(timeoutSec), uintptr(unsafe.Pointer(&resp)), w)
-	return resp, r != 0
+	r, _, _ := sendMessage.Call(0, uintptr(ids[0]), uintptr(unsafe.Pointer(&t[0])), uintptr((len(t)-1)*2), uintptr(unsafe.Pointer(&m[0])), uintptr((len(m)-1)*2), uintptr(style), uintptr(timeoutSec), uintptr(unsafe.Pointer(&resp)), w)
+	if r == 0 {
+		return 0, ""
+	}
+	return resp, us[0]
 }
 
 func (win) NotifyUser(title, msg string) { messageBox(title, msg, 0x40|0x10000, 300, false) }
 
-func (w win) Consent(ctx context.Context, admin, reason string, rec bool) (bool, string) {
-	msg := admin + " bilgisayarınıza bağlanmak istiyor.\r\n"
+func (win) Consent(_ context.Context, admin, reason string, rec bool) (bool, string) {
+	msg := tr("%s bilgisayarınıza bağlanmak istiyor.", admin) + "\r\n"
 	if reason != "" {
-		msg += "Neden: " + reason + "\r\n"
+		msg += tr("Neden: %s", reason) + "\r\n"
 	}
 	if rec {
-		msg += "Oturum kaydedilecek.\r\n"
+		msg += tr("Oturum kaydedilecek.") + "\r\n"
 	}
-	r, ok := messageBox("Uzaktan destek", msg+"\r\nİzin veriyor musunuz?", 0x4|0x20|0x100|0x40000, 110, true) // Evet/Hayır, varsayılan Hayır
-	u := w.Users()
-	if !ok || r != 6 || len(u) == 0 {
-		return false, ""
-	}
-	return true, u[0].Username
+	const yes = 6
+	r, u := messageBox(tr("Uzaktan destek"), msg+"\r\n"+tr("İzin veriyor musunuz?"), 0x4|0x20|0x100|0x40000, 110, true) // Evet/Hayır, varsayılan Hayır
+	return r == yes && u != "", u
 }
 
-// CaptureCommand, yakalama yardımcısını etkin kullanıcının oturumunda (winsta0\default) başlatacak komutu hazırlar.
-func (win) CaptureCommand(ctx context.Context) (*exec.Cmd, error) {
-	ses := windows.WTSGetActiveConsoleSessionId()
-	if ses == 0xFFFFFFFF {
-		return nil, errors.New("açık bir masaüstü oturumu yok")
+// Capture, yakalama yardımcısını etkin kullanıcının masaüstünde (winsta0\default) başlatır. Servis 0 numaralı
+// oturumda çalıştığı için ekranı kendisi göremez; os/exec masaüstü seçemediğinden süreç burada elle açılır.
+func (win) Capture(ctx context.Context) (*capture, error) {
+	ids, _ := sessions()
+	if len(ids) == 0 {
+		return nil, errNoDesktop
 	}
 	var tok windows.Token
-	if err := windows.WTSQueryUserToken(ses, &tok); err != nil {
+	if err := windows.WTSQueryUserToken(ids[0], &tok); err != nil {
+		if inOwnSession(ids[0]) { // servis değil, kullanıcının oturumunda elle çalıştırılmış
+			self, err := os.Executable()
+			if err != nil {
+				return nil, err
+			}
+			return startCapture(exec.CommandContext(ctx, self, "capture-helper", langName()))
+		}
 		return nil, fmt.Errorf("kullanıcı oturumuna erişilemedi: %w", err)
 	}
+	defer tok.Close()
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	c := exec.CommandContext(ctx, self, "capture-helper")
-	c.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(tok), HideWindow: true}
-	return c, nil
+	inR, inW, e1 := os.Pipe()
+	outR, outW, e2 := os.Pipe()
+	errR, errW, e3 := os.Pipe()
+	if err := errors.Join(e1, e2, e3); err != nil {
+		return nil, err
+	}
+	child := []windows.Handle{windows.Handle(inR.Fd()), windows.Handle(outW.Fd()), windows.Handle(errW.Fd())}
+	closeChild := func() { inR.Close(); outW.Close(); errW.Close() }
+	fail := func(err error) (*capture, error) {
+		closeChild()
+		inW.Close()
+		outR.Close()
+		errR.Close()
+		return nil, fmt.Errorf("ekran yakalama başlatılamadı: %w", err)
+	}
+	for _, h := range child {
+		if err := windows.SetHandleInformation(h, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
+			return fail(err)
+		}
+	}
+	al, err := windows.NewProcThreadAttributeList(1) // yalnızca bu üç uç devralınır
+	if err != nil {
+		return fail(err)
+	}
+	defer al.Delete()
+	if err := al.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&child[0]), uintptr(len(child))*unsafe.Sizeof(child[0])); err != nil {
+		return fail(err)
+	}
+	var env *uint16
+	if err := windows.CreateEnvironmentBlock(&env, tok, false); err != nil {
+		return fail(err)
+	}
+	defer windows.DestroyEnvironmentBlock(env)
+	desk, _ := windows.UTF16PtrFromString(`winsta0\default`)
+	app, _ := windows.UTF16PtrFromString(self)
+	cmd, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{self, "capture-helper", langName()}))
+	si := windows.StartupInfoEx{ProcThreadAttributeList: al.List(), StartupInfo: windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfoEx{})), Desktop: desk, Flags: windows.STARTF_USESTDHANDLES, StdInput: child[0], StdOutput: child[1], StdErr: child[2]}}
+	var pi windows.ProcessInformation
+	if err := windows.CreateProcessAsUser(tok, app, cmd, nil, nil, true, windows.CREATE_NO_WINDOW|windows.CREATE_UNICODE_ENVIRONMENT|windows.EXTENDED_STARTUPINFO_PRESENT, env, nil, &si.StartupInfo, &pi); err != nil {
+		return fail(err)
+	}
+	closeChild()
+	windows.CloseHandle(pi.Thread)
+	return &capture{In: inW, Out: outR, Err: errR, Stop: func() {
+		_ = inW.Close()
+		_ = windows.TerminateProcess(pi.Process, 0)
+		_, _ = windows.WaitForSingleObject(pi.Process, 5000)
+		_ = windows.CloseHandle(pi.Process)
+		_ = outR.Close()
+		_ = errR.Close()
+	}}, nil
+}
+
+func inOwnSession(id uint32) bool {
+	var s uint32
+	return windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &s) == nil && s == id
+}
+
+// SecureDir, veri klasörünü yalnızca SYSTEM ve yöneticilere açar. ProgramData altındaki klasörler varsayılan
+// olarak bütün kullanıcılara açıktır; o hâlde herkes cihaz anahtarını okuyabilir, indirilen kurulum dosyasını değiştirebilirdi.
+func SecureDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	sd, err := windows.SecurityDescriptorFromString("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, owner, nil, acl, nil)
 }
 
 const isoRule = "LMS-Yalitim"

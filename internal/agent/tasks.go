@@ -69,7 +69,7 @@ func (a *Agent) finish(t task, res Result, extra map[string]any) {
 	state, rep := "done", map[string]any{"state": "done", "exit_code": res.Exit, "log": res.Log}
 	if res.Err != nil {
 		state = "failed"
-		rep["state"], rep["error"] = "failed", res.Err.Error()
+		rep["state"], rep["error"] = "failed", trText(res.Err.Error())
 	}
 	if extra == nil {
 		extra = map[string]any{}
@@ -191,7 +191,7 @@ func (a *Agent) install(ctx context.Context, t task) {
 	// Kurulum sırasında cihaz kapandıysa: önce gerçekten kurulup kurulmadığına bak.
 	if t.State == "running" || t.State == "verifying" || t.State == "queued" {
 		if a.installed(ctx, p) == present {
-			a.finish(t, Result{Log: "Zaten kurulu."}, nil)
+			a.finish(t, Result{Log: tr("Zaten kurulu.")}, nil)
 			return
 		}
 	}
@@ -212,7 +212,7 @@ func (a *Agent) install(ctx context.Context, t task) {
 		return // görev açık kalır, pencere başlayınca aynı döngüde çalışır
 	}
 	if p.Notify {
-		a.OS.NotifyUser("Yazılım kurulumu", p.Name+" "+p.Version+" kuruluyor.")
+		a.OS.NotifyUser(tr("Yazılım kurulumu"), tr("%s kuruluyor.", strings.TrimSpace(p.Name+" "+p.Version)))
 	}
 	a.state(t, "running")
 	// Dosya, hash denetimi ile çalıştırma arasında değişmesin: kurulumdan hemen önce yeniden doğrulanır.
@@ -245,6 +245,7 @@ func (a *Agent) install(ctx context.Context, t task) {
 	if file != "" {
 		_ = os.Remove(file)
 	}
+	res.Log = strings.ToValidUTF8(res.Log, "")
 	a.finish(t, res, nil)
 	if res.Reboot {
 		a.reboot(p)
@@ -263,9 +264,9 @@ func (a *Agent) reboot(p installPayload) {
 	switch p.Reboot {
 	case "never":
 	case "prompt":
-		a.OS.NotifyUser("Yeniden başlatma gerekli", "Güncellemelerin tamamlanması için bilgisayarınızı uygun olduğunuzda yeniden başlatın.")
+		a.OS.NotifyUser(tr("Yeniden başlatma gerekli"), tr("Güncellemelerin tamamlanması için bilgisayarınızı uygun olduğunuzda yeniden başlatın."))
 	default:
-		if err := a.OS.Reboot(10, "Güncellemeler kuruldu. Bilgisayar 10 dakika içinde yeniden başlatılacak, çalışmanızı kaydedin."); err != nil {
+		if err := a.OS.Reboot(10, tr("Güncellemeler kuruldu. Bilgisayar 10 dakika içinde yeniden başlatılacak, çalışmanızı kaydedin.")); err != nil {
 			a.Log.Error("yeniden başlatma zamanlanamadı", "err", err)
 		}
 	}
@@ -345,7 +346,7 @@ func (a *Agent) decommission(ctx context.Context, t task) {
 	if a.st.get("isolated", &iso) && iso {
 		_ = a.OS.Isolate(ctx, false, nil)
 	}
-	a.finish(t, Result{Log: "Politikalar kaldırıldı, cihaz kaydı kapatıldı."}, nil)
+	a.finish(t, Result{Log: tr("Politikalar kaldırıldı, cihaz kaydı kapatıldı.")}, nil)
 	go func() { // rapor gittikten sonra anahtarı sil ve dur
 		for i := 0; i < 60; i++ {
 			if r, err := a.st.nextReport(); err == nil && r == nil {

@@ -39,6 +39,7 @@ var seeds = []struct{ name, sev, conds string }{
 	{"Gizlenmiş PowerShell komutu", "high", `[{"field":"name","op":"in","value":["powershell.exe","pwsh.exe"]},{"field":"cmdline","op":"contains","value":[" -enc "," -encodedcommand "," -e jab"]}]`},
 	{"Kimlik bilgisi dökme aracı", "critical", `[{"field":"cmdline","op":"contains","value":["sekurlsa::","lsadump::","procdump -ma lsass","comsvcs.dll, minidump"]}]`},
 	{"Ters kabuk bağlantısı", "critical", `[{"field":"cmdline","op":"contains","value":["/dev/tcp/","nc -e /bin","ncat -e ","bash -i >&"]}]`},
+	{"macOS anahtar zinciri dökülmeye çalışıldı", "critical", `[{"field":"cmdline","op":"contains","value":["security dump-keychain","shadowhashdata","login.keychain-db /tmp"]}]`},
 }
 
 func match(cs []cond, s map[string]any) bool {

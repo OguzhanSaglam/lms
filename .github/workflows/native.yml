@@ -1,29 +1,93 @@
+# Agent'ı GitHub'ın gerçek Windows ve macOS makinelerinde kurulum paketiyle kurar ve bütün işlevlerini sınar.
 name: native
-on: { push: { branches: [native-agent] } }
+on:
+  push: { branches: [main, native-agent] }
+  pull_request:
 permissions: { contents: read }
 jobs:
-  mac:
+  windows:
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows Server 2025, os: windows-2025, arch: x64 }
+          - { name: Windows Server 2022, os: windows-2022, arch: x64 }
+          - { name: Windows 11 (ARM64), os: windows-11-arm, arch: arm64 }
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
     steps:
-      - continue-on-error: true
-        shell: bash {0}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: PostgreSQL ve Redis
         run: |
-          set -x; exec 2>&1; sw_vers -productVersion; uname -m; stat -f %Su /dev/console
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" ".schema access"
-          ls ~/Library/Application\ Support/com.apple.TCC/; which go postgres; brew list --versions | grep -i "postgres\|redis\|libpq"
-          sudo pfctl -s info | head -3; diskutil list external physical; fdesetup status
-          sysadminctl -screenLock status; sudo sysadminctl -secureTokenStatus runner
-          defaults -currentHost read com.apple.screensaver
-          time system_profiler -json SPApplicationsDataType | wc -c
-          sudo dscl . -create /Users/lmst; sudo dscl . -create /Users/lmst UniqueID 777; sudo dscl . -create /Users/lmst PrimaryGroupID 20
-          printf 'passwd /Users/lmst Ilk-Parola-1234\n' | sudo dscl .; echo "rc $?"; dscl . -authonly lmst Ilk-Parola-1234; echo "auth $?"
-          printf 'passwd /Users/lmst Iki-Parola-1234\n' | sudo dscl .; dscl . -authonly lmst Iki-Parola-1234; echo "auth2 $?"
-          sudo sysadminctl -addUser lmsadm -password Bir-Parola-1234 -admin; sudo sysadminctl -secureTokenStatus lmsadm; dscl . -authonly lmsadm Bir-Parola-1234; echo "a $?"
-          printf 'passwd /Users/lmsadm Iki-Parola-1234\n' | sudo dscl .; dscl . -authonly lmsadm Iki-Parola-1234; echo "a2 $?"
-          printf 'passwd /Users/yok Iki-Parola-1234\n' | sudo dscl .; echo "rc yok $?"
-          sudo sysadminctl -secureTokenStatus lmst; sudo pwpolicy -setglobalpolicy minChars=8; echo "pw $?"; sudo pwpolicy -getglobalpolicy; sudo pwpolicy getaccountpolicies | tail -20
-          sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on; time screencapture -x -t jpg /tmp/a.jpg; ls -la /tmp/a.jpg; sips -g pixelWidth /tmp/a.jpg
-          hdiutil create -size 20m -fs HFS+ -volname USBTEST /tmp/u.dmg >/dev/null; hdiutil attach /tmp/u.dmg; diskutil list -plist external | head -60; diskutil info -plist /Volumes/USBTEST | grep -A1 "BusProtocol\|Internal\|Removable\|Ejectable\|VirtualOrPhysical"
-          vm_stat | head -8; sysctl -n vm.loadavg kern.boottime hw.pagesize; ls /Library/Logs/DiagnosticReports | head -3; pkgutil --pkgs | grep -v com.apple | head; softwareupdate --list 2>&1 | head -20
+          $ErrorActionPreference='Stop'
+          $bin = $env:PGBIN
+          if (-not $bin -or -not (Test-Path "$bin\initdb.exe")) {
+            curl.exe -fsSL -o pg.zip https://get.enterprisedb.com/postgresql/postgresql-16.10-1-windows-x64-binaries.zip
+            Expand-Archive pg.zip C:\pg; $bin='C:\pg\pgsql\bin'
+          }
+          # PostgreSQL yönetici hesabıyla açılmaz; servis olarak NetworkService ile çalışır.
+          New-Item -ItemType Directory C:\lmspg | Out-Null
+          & "$bin\initdb.exe" -D C:\lmspg\data -U postgres -A trust -E UTF8 --locale=C | Select-Object -Last 2
+          Add-Content C:\lmspg\data\postgresql.conf "port=55432`nmax_connections=400`nfsync=off"
+          icacls C:\lmspg /grant 'NETWORK SERVICE:(OI)(CI)F' /T /Q | Out-Null
+          & "$bin\pg_ctl.exe" register -N lmspg -D C:\lmspg\data; Start-Service lmspg
+          curl.exe -fsSL -o redis.zip https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip
+          Expand-Archive redis.zip C:\redis
+          Start-Process C:\redis\redis-server.exe -ArgumentList '--port 56379 --save ""' -WindowStyle Hidden
+          "LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres", "LMS_TEST_REDIS=redis://127.0.0.1:56379/0" | Add-Content $env:GITHUB_ENV
+      - name: Kurulum paketi (MSI)
+        run: |
+          go build -trimpath -ldflags "-s -w -X github.com/kurum/lms/internal/agent.Version=1.0.0" -o lms-agent.exe ./cmd/lms-agent
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path 'C:\Program Files (x86)\WiX Toolset v3*\bin') -and -not $env:WIX) { choco install wixtoolset -y --no-progress | Select-Object -Last 3 }
+          ./infra/agent/build-msi.ps1 -Exe lms-agent.exe -Version 1.0.0 -Arch ${{ matrix.arch }} -Out lms-agent.msi
+      - name: Birim testleri
+        run: go test -count=1 ./internal/agent
+      - name: Gerçek kurulum testi
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          $env:LMS_NATIVE='1'; $env:LMS_AGENT_PKG="$PWD\lms-agent.msi"; $env:LMS_SHOTS="$PWD\shots"
+          go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "kanit-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
+  macos:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS 15 (Apple silicon), os: macos-15 }
+          - { name: macOS 26 (Apple silicon), os: macos-26 }
+          - { name: macOS 15 (Intel), os: macos-15-intel }
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - name: PostgreSQL ve Redis
+        run: |
+          brew install -q postgresql@17 redis 2>&1 | tail -3
+          B=$(brew --prefix postgresql@17)/bin
+          "$B/initdb" -D /tmp/lmspg -U postgres -A trust -E UTF8 --locale=C | tail -1
+          printf 'port=55432\nmax_connections=400\nfsync=off\nunix_socket_directories=/tmp\n' >> /tmp/lmspg/postgresql.conf
+          "$B/pg_ctl" -D /tmp/lmspg -l /tmp/lmspg.log -w start
+          redis-server --port 56379 --save "" --daemonize yes
+          echo LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres >> "$GITHUB_ENV"
+          echo LMS_TEST_REDIS=redis://127.0.0.1:56379/0 >> "$GITHUB_ENV"
+      - name: Kurulum paketi (PKG)
+        run: |
+          for a in arm64 amd64; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -ldflags "-s -w -X github.com/kurum/lms/internal/agent.Version=1.0.0" -o agent-$a ./cmd/lms-agent; done
+          ./infra/agent/build-pkg.sh agent-arm64 agent-amd64 1.0.0 lms-agent.pkg
+      - name: Birim testleri
+        run: sudo -E env "PATH=$PATH" LMS_NATIVE=1 go test -count=1 ./internal/agent
+      - name: Gerçek kurulum testi
+        run: mkdir -p shots && sudo -E env "PATH=$PATH" LMS_NATIVE=1 LMS_AGENT_PKG="$PWD/lms-agent.pkg" LMS_SHOTS="$PWD/shots" go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "kanit-${{ matrix.os }}", path: shots, if-no-files-found: ignore }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows kurulum paketi. Sessiz kurulum:
+     msiexec /i lms-agent.msi SERVER=https://agent.kurum.local:8443 CODE=KOD CA=C:\yol\ca.pem /qn
+     SERVER verilmezse yalnızca dosya kurulur; sonra "lms-agent install" çalıştırılır. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="LMS Agent" Language="1033" Version="$(var.Version)" Manufacturer="LMS" UpgradeCode="6B0B7B1E-6B0E-4C9B-9C44-6C1E6D0F3A51">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="$(var.Arch)" Description="LMS endpoint agent" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of LMS Agent is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="SERVER" Secure="yes" />
+    <Property Id="CODE" Secure="yes" Hidden="yes" />
+    <Property Id="CA" Secure="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="LMS">
+          <Component Id="Agent" Guid="0E0C7B0D-3C38-4B4A-9C57-62B7F1B0E7A4" Win64="yes">
+            <File Id="AgentExe" Name="lms-agent.exe" Source="$(var.Exe)" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="LMS Agent" Level="1"><ComponentRef Id="Agent" /></Feature>
+
+    <!-- Komutlar LocalSystem ile çalışır; kayıt kodu MSI günlüğüne yazılmaz. -->
+    <CustomAction Id="StopService" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]net.exe&quot; stop LMSAgent" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="StartService" Directory="TARGETDIR" ExeCommand="&quot;[System64Folder]net.exe&quot; start LMSAgent" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="Enroll" FileKey="AgentExe" ExeCommand="install --server &quot;[SERVER]&quot; --code &quot;[CODE]&quot; --ca &quot;[CA]&quot;" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+    <CustomAction Id="Remove" FileKey="AgentExe" ExeCommand="uninstall --keep-binary" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="StopService" After="InstallInitialize" />
+      <Custom Action="Remove" Before="RemoveFiles">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="Enroll" After="InstallFiles">SERVER AND CODE AND NOT Installed AND NOT WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="StartService" After="Enroll">NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED OR NOT SERVER)</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+
+	"github.com/kurum/lms/internal/agent"
 )
 
 const bin, unit = "/usr/local/bin/lms-agent", "/etc/systemd/system/lms-agent.service"
@@ -11,21 +13,6 @@ const bin, unit = "/usr/local/bin/lms-agent", "/etc/systemd/system/lms-agent.ser
 func defaultDir() string { return "/var/lib/lms-agent" }
 
 func serve(dir string) error { return foreground(dir) }
-
-func copySelf(dst string) error {
-	self, err := os.Executable()
-	if err != nil || self == dst {
-		return err
-	}
-	b, err := os.ReadFile(self)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(dst+".new", b, 0o755); err != nil {
-		return err
-	}
-	return os.Rename(dst+".new", dst)
-}
 
 func installService(dir string) error {
 	if err := copySelf(bin); err != nil {
@@ -53,14 +40,14 @@ WantedBy=multi-user.target
 	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
 		return fmt.Errorf("systemd: %s", out)
 	}
-	if out, err := exec.Command("systemctl", "enable", "--now", "lms-agent").CombinedOutput(); err != nil {
+	if out, err := exec.Command("sh", "-c", "systemctl enable lms-agent && systemctl restart lms-agent").CombinedOutput(); err != nil {
 		return fmt.Errorf("systemd: %s", out)
 	}
-	fmt.Println("Servis kuruldu ve başlatıldı.")
+	fmt.Println(agent.Tr("Servis kuruldu ve başlatıldı."))
 	return nil
 }
 
-func uninstallService() error {
+func uninstallService(bool) error {
 	out, err := exec.Command("systemctl", "disable", "--now", "lms-agent").CombinedOutput()
 	_ = os.Remove(unit)
 	_ = os.Remove(bin)

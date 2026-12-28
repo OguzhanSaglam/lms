@@ -30,6 +30,9 @@ type Identity struct {
 	Kind     string `json:"kind"`
 	CertPEM  string `json:"certificate_pem"`
 	CAPEM    string `json:"ca_pem"`
+	// UpdateKey, derlemede anahtar gömülmemişse kayıt sırasında sunucudan alınır ve sabitlenir.
+	UpdateKey string `json:"update_key,omitempty"`
+	Lang      string `json:"lang,omitempty"`
 }
 
 const identFile, keyFile = "identity.json", "device.key"
@@ -142,7 +145,7 @@ type HTTPError struct {
 	Detail string
 }
 
-func (e *HTTPError) Error() string { return fmt.Sprintf("sunucu %d: %s", e.Status, e.Detail) }
+func (e *HTTPError) Error() string { return tr("sunucu %d: %s", e.Status, e.Detail) }
 
 func decodeResp(r *http.Response, out any) error {
 	if r.StatusCode >= 300 {
@@ -300,7 +303,7 @@ func (c *Client) download(ctx context.Context, hc *http.Client, url, part string
 	case 416: // dosya zaten tam olabilir; hash denetimi karar verir
 		return nil
 	default:
-		return fmt.Errorf("indirme %d", r.StatusCode)
+		return errors.New(tr("indirme %d", r.StatusCode))
 	}
 	idle := time.AfterFunc(2*time.Minute, cancel)
 	defer idle.Stop()

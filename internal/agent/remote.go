@@ -63,18 +63,21 @@ func (a *Agent) remote(ctx context.Context, raw json.RawMessage) {
 	}
 	a.Log.Info("uzak oturum başladı", "session", r.ID, "admin", r.Email, "approved_by", user)
 	defer a.Log.Info("uzak oturum bitti", "session", r.ID)
-	cmd, err := a.OS.CaptureCommand(ctx)
+	cap, err := a.OS.Capture(ctx)
 	if err != nil {
-		_ = send(map[string]any{"type": "chat", "text": "Ekran paylaşılamıyor: " + err.Error()})
+		_ = send(map[string]any{"type": "chat", "text": tr("Ekran paylaşılamıyor: %s", trText(err.Error()))})
 		return
 	}
-	in, e1 := cmd.StdinPipe()
-	out, e2 := cmd.StdoutPipe()
-	if e1 != nil || e2 != nil || cmd.Start() != nil {
-		_ = send(map[string]any{"type": "chat", "text": "Ekran yakalama başlatılamadı"})
-		return
-	}
-	defer func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	defer cap.Stop()
+	in, out := cap.In, cap.Out
+	go func() { // yardımcının uyarıları (ör. eksik izin) destek uzmanına iletilir
+		sc := bufio.NewScanner(cap.Err)
+		for n := 0; sc.Scan() && n < 20; n++ {
+			a.Log.Warn("ekran yakalama", "msg", sc.Text())
+			_ = send(map[string]any{"type": "chat", "text": sc.Text()})
+		}
+		_, _ = io.Copy(io.Discard, cap.Err)
+	}()
 	go func() { // sunucudan gelen girdi ve mesajlar
 		defer cancel()
 		for {
@@ -91,7 +94,7 @@ func (a *Agent) remote(ctx context.Context, raw json.RawMessage) {
 				_, _ = in.Write(append(b, '\n'))
 			case "chat":
 				if t, ok := m["text"].(string); ok {
-					a.OS.NotifyUser("BT destek", t)
+					a.OS.NotifyUser(tr("BT destek"), t)
 				}
 			case "state":
 				if m["state"] == "ended" || m["state"] == "denied" {
@@ -104,6 +107,7 @@ func (a *Agent) remote(ctx context.Context, raw json.RawMessage) {
 	for ctx.Err() == nil {
 		var n uint32
 		if binary.Read(br, binary.BigEndian, &n) != nil || n > 4<<20 {
+			time.Sleep(300 * time.Millisecond) // yardımcı hatayla kapandıysa açıklaması iletilsin
 			return
 		}
 		b := make([]byte, n)
@@ -137,12 +141,20 @@ func CaptureHelper(ctx context.Context, r io.Reader, w io.Writer) error {
 	}()
 	bw := bufio.NewWriter(w)
 	var prev []byte
+	var bad time.Time // ilk başarısız kare
 	for ctx.Err() == nil {
 		t := time.Now()
 		img, err := scr.capture()
-		if err != nil {
-			return err
+		if err != nil { // kilit ekranı ve UAC penceresi sırasında yakalama geçici olarak kesilir
+			if bad.IsZero() {
+				bad = t
+			} else if time.Since(bad) > 10*time.Minute {
+				return err
+			}
+			time.Sleep(time.Second)
+			continue
 		}
+		bad = time.Time{}
 		if prev == nil || !bytes.Equal(prev, img.Pix) {
 			prev = append(prev[:0], img.Pix...)
 			var b bytes.Buffer

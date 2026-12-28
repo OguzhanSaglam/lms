@@ -2,11 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
+	"github.com/kurum/lms/internal/agent"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -64,7 +70,7 @@ func installService(dir string) error {
 	if err != nil {
 		return err
 	}
-	if self != dst {
+	if !strings.EqualFold(self, dst) {
 		b, err := os.ReadFile(self)
 		if err != nil {
 			return err
@@ -78,7 +84,12 @@ func installService(dir string) error {
 		return fmt.Errorf("yönetici olarak çalıştırın: %w", err)
 	}
 	defer m.Disconnect()
-	s, err := m.CreateService(name, dst, mgr.Config{DisplayName: "LMS Agent", Description: "LMS uç nokta yönetimi", StartType: mgr.StartAutomatic, DelayedAutoStart: true}, "run", "--dir", dir)
+	if s, err := m.OpenService(name); err == nil { // önceki kurulumdan kalan servis
+		_ = stop(s)
+		_ = s.Delete()
+		s.Close()
+	}
+	s, err := m.CreateService(name, dst, mgr.Config{DisplayName: "LMS Agent", Description: agent.Tr("LMS uç nokta yönetimi"), StartType: mgr.StartAutomatic, DelayedAutoStart: true}, "run", "--dir", dir)
 	if err != nil {
 		return err
 	}
@@ -87,10 +98,31 @@ func installService(dir string) error {
 		return err
 	}
 	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
-	return s.Start()
+	if err := s.Start(); err != nil {
+		return err
+	}
+	fmt.Println(agent.Tr("Servis kuruldu ve başlatıldı."))
+	return nil
 }
 
-func uninstallService() error {
+// stop, servisi durdurur ve sürecin kapanmasını bekler; veri klasörü ancak ondan sonra silinebilir.
+func stop(s *mgr.Service) error {
+	st, err := s.Control(svc.Stop)
+	if errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+		return nil
+	}
+	for i := 0; i < 300 && err == nil && st.State != svc.Stopped; i++ {
+		time.Sleep(100 * time.Millisecond)
+		st, err = s.Query()
+	}
+	if err == nil && st.State != svc.Stopped {
+		return errors.New("servis durdurulamadı")
+	}
+	time.Sleep(300 * time.Millisecond)
+	return err
+}
+
+func uninstallService(keepBinary bool) error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -101,6 +133,34 @@ func uninstallService() error {
 		return err
 	}
 	defer s.Close()
-	_, _ = s.Control(svc.Stop)
-	return s.Delete()
+	if err := stop(s); err != nil {
+		return err
+	}
+	if err := s.Delete(); err != nil {
+		return err
+	}
+	dst := filepath.Join(os.Getenv("ProgramFiles"), "LMS")
+	_ = os.Remove(filepath.Join(dst, "lms-agent.exe.old"))
+	if keepBinary { // dosyayı MSI siler
+		return nil
+	}
+	// Çalışan dosya kendini silemez; bu süreç kapandıktan sonra ayrı bir süreç klasörü siler.
+	c := exec.Command("cmd.exe")
+	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "` + dst + `"`, CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_BREAKAWAY_FROM_JOB}
+	if c.Start() != nil {
+		c = exec.Command("cmd.exe")
+		c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "` + dst + `"`, CreationFlags: windows.CREATE_NO_WINDOW}
+		return c.Start()
+	}
+	return nil
+}
+
+var langID = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage")
+
+func systemLang() string {
+	const turkish = 0x1f
+	if l, _, _ := langID.Call(); l&0x3ff == turkish || os.Getenv("LMS_LANG") == "tr" {
+		return "tr"
+	}
+	return "en"
 }

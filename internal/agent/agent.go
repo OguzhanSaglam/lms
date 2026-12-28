@@ -63,6 +63,12 @@ func New(dir string, log *slog.Logger, plat Platform) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	lang := id.Lang
+	st.get("lang", &lang)
+	SetLang(lang)
+	if UpdateKey == "" {
+		UpdateKey = id.UpdateKey
+	}
 	return &Agent{Dir: dir, Log: log, OS: plat, Tick: 5 * time.Second, id: id, st: st, cl: cl, wake: make(chan struct{}, 1), work: make(chan struct{}, 1), flush: make(chan struct{}, 1), Quit: func() {}}, nil
 }
 
@@ -80,6 +86,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer a.st.db.Close()
 	a.Log.Info("agent başladı", "version", Version, "device_id", a.id.DeviceID)
 	a.confirmUpdate()
+	go a.reisolate(ctx)
 	a.sens = newSensors(a)
 	var wg sync.WaitGroup
 	for _, f := range []func(context.Context){a.pollLoop, a.wsLoop, a.taskLoop, a.reportLoop, a.sens.run} {
@@ -137,6 +144,23 @@ func (a *Agent) pollLoop(ctx context.Context) {
 	}
 }
 
+// reisolate, yeniden başlatmada silinen yalıtım kurallarını (Linux nftables, macOS pf) geri getirir.
+func (a *Agent) reisolate(ctx context.Context) {
+	var on bool
+	if runtime.GOOS == "windows" || !a.st.get("isolated", &on) || !on { // Windows güvenlik duvarı kuralları kalıcıdır
+		return
+	}
+	for ctx.Err() == nil {
+		if err := a.OS.Isolate(ctx, true, a.serverHosts()); err == nil {
+			a.Log.Info("ağ yalıtımı yeniden uygulandı")
+			return
+		} else {
+			a.Log.Error("ağ yalıtımı yeniden uygulanamadı", "err", err)
+		}
+		sleep(ctx, 10*time.Second, nil)
+	}
+}
+
 // Refresh tek bir yenileme turudur: durum bildirir, politika ve görevleri çeker, envanteri gönderir.
 func (a *Agent) Refresh(ctx context.Context) (time.Duration, error) {
 	ps, err := a.st.policies()
@@ -164,9 +188,14 @@ func (a *Agent) Refresh(ctx context.Context) (time.Duration, error) {
 		} `json:"pending_tasks"`
 		Catalog string `json:"catalog_version"`
 		Renew   bool   `json:"renew_certificate"`
+		Lang    string `json:"lang"`
 	}
 	if err := a.client().Do(ctx, "POST", "/refresh", map[string]any{"agent_version": Version, "os_type": osName(), "last_policy_versions": vers, "policy_states": states}, &out); err != nil {
 		return 0, err
+	}
+	if out.Lang != "" {
+		SetLang(out.Lang)
+		_ = a.st.set("lang", out.Lang)
 	}
 	for id, m := range marks {
 		if err := a.st.policyReported(id, m); err != nil {

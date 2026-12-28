@@ -17,7 +17,11 @@ var (
 
 type screen struct{}
 
-func newScreen() (*screen, error)             { return &screen{}, nil }
+// newScreen: süreç DPI farkında olmazsa ölçekli ekranlarda (%125, %150) görüntü kırpılır, fare yanlış yere gider.
+func newScreen() (*screen, error) {
+	_, _, _ = user32.NewProc("SetProcessDPIAware").Call()
+	return &screen{}, nil
+}
 func (*screen) capture() (*image.RGBA, error) { return screenshot.CaptureDisplay(0) }
 
 var special = map[string]uintptr{"Enter": 0x0D, "Backspace": 0x08, "Tab": 0x09, "Escape": 0x1B, "Delete": 0x2E, "ArrowLeft": 0x25, "ArrowUp": 0x26, "ArrowRight": 0x27, "ArrowDown": 0x28, "Home": 0x24, "End": 0x23, "PageUp": 0x21, "PageDown": 0x22}

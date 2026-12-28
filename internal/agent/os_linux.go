@@ -58,26 +58,6 @@ func (linux) Serial() string {
 	return ""
 }
 
-func netFacts() map[string]any {
-	var ips, macs []string
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 || strings.HasPrefix(i.Name, "docker") || strings.HasPrefix(i.Name, "veth") {
-			continue
-		}
-		if m := i.HardwareAddr.String(); m != "" {
-			macs = append(macs, m)
-		}
-		as, _ := i.Addrs()
-		for _, a := range as {
-			if n, ok := a.(*net.IPNet); ok && !n.IP.IsLinkLocalUnicast() {
-				ips = append(ips, n.IP.String())
-			}
-		}
-	}
-	return map[string]any{"addresses": ips, "mac_addresses": macs}
-}
-
 func meminfo() map[string]uint64 {
 	m := map[string]uint64{}
 	for _, l := range strings.Split(readTrim("/proc/meminfo"), "\n") {
@@ -279,14 +259,14 @@ func (linux) NotifyUser(title, msg string) {
 }
 
 func (linux) Consent(ctx context.Context, admin, reason string, rec bool) (bool, string) {
-	msg := admin + " bilgisayarınıza bağlanmak istiyor."
+	msg := tr("%s bilgisayarınıza bağlanmak istiyor.", admin)
 	if reason != "" {
-		msg += "\nNeden: " + reason
+		msg += "\n" + tr("Neden: %s", reason)
 	}
 	if rec {
-		msg += "\nOturum kaydedilecek."
+		msg += "\n" + tr("Oturum kaydedilecek.")
 	}
-	for _, x := range [][]string{{"zenity", "--question", "--title=Uzaktan destek", "--ok-label=İzin ver", "--cancel-label=Reddet", "--no-markup", "--text=" + msg}, {"kdialog", "--title", "Uzaktan destek", "--yesno", msg}} {
+	for _, x := range [][]string{{"zenity", "--question", "--title=" + tr("Uzaktan destek"), "--ok-label=" + tr("İzin ver"), "--cancel-label=" + tr("Reddet"), "--no-markup", "--text=" + msg}, {"kdialog", "--title", tr("Uzaktan destek"), "--yesno", msg}} {
 		if !has(x[0]) {
 			continue
 		}
@@ -299,13 +279,24 @@ func (linux) Consent(ctx context.Context, admin, reason string, rec bool) (bool,
 	return false, "" // onay penceresi gösterilemiyorsa bağlantı kurulmaz
 }
 
-func (linux) CaptureCommand(ctx context.Context) (*exec.Cmd, error) {
+// SecureDir, veri klasörünü yalnızca root'a açar.
+func SecureDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
+}
+
+func (linux) Capture(ctx context.Context) (*capture, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	c, _, err := asUser(ctx, self, "capture-helper")
-	return c, err
+	c, _, err := asUser(ctx, self, "capture-helper", langName())
+	if err != nil {
+		return nil, err
+	}
+	return startCapture(c)
 }
 
 const isoTable = "lms_isolate"

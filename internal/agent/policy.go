@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,6 +57,9 @@ func (a *Agent) applyPolicies(ctx context.Context) {
 				}
 			}
 		}
+		for i := range bad {
+			bad[i] = trText(bad[i])
+		}
 		st := "compliant"
 		if len(bad) > 0 {
 			st = "non_compliant"
@@ -100,7 +102,7 @@ func (a *Agent) applyFiles(raw json.RawMessage) (bad []string) {
 			continue
 		}
 		if err := atomicWrite(f.Path, []byte(f.Content), mode); err != nil {
-			bad = append(bad, fmt.Sprintf("%s yazılamadı", f.Path))
+			bad = append(bad, tr("%s yazılamadı", f.Path))
 			a.Log.Error("yapılandırma dosyası yazılamadı", "path", f.Path, "err", err)
 		}
 	}
