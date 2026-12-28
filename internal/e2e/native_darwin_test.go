@@ -300,14 +300,10 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 	}
 	tx, ty := center("text field 1")
 	ox, oy := center(`button "OK"`)
+	t.Logf("kutu %.3f,%.3f düğme %.3f,%.3f\n%s", tx, ty, ox, oy, windowList())
 	click(tx, ty)
 	time.Sleep(time.Second)
-	if s := state(); !strings.Contains(s, "ön: osascript") {
-		t.Log("tıklamadan sonra:", s, "| pencereler:", osa(`tell application "System Events" to get {name, position, size} of every window of (every process whose visible is true)`))
-		in(`set frontmost of p to true
-return ""`)
-		time.Sleep(time.Second)
-	}
+	t.Log("tıklamadan sonra:", state())
 	keys("A", "ş", "1", "x", "Backspace")
 	time.Sleep(time.Second)
 	shot(t, "yazi")
@@ -316,9 +312,16 @@ return ""`)
 	select {
 	case s := <-got:
 		return s
-	case <-time.After(70 * time.Second):
-		return "(yanıt yok)"
+	case <-time.After(10 * time.Second):
+		t.Log("ekrandaki pencereler:\n" + windowList())
+		return "(tıklama pencereyi kapatmadı)"
 	}
+}
+
+// windowList, ekrandaki pencereleri önden arkaya sıralar: sahibi, katmanı, yeri.
+func windowList() string {
+	return sh("launchctl", "asuser", sh("id", "-u", consoleUser()), "sudo", "-u", consoleUser(), "osascript", "-l", "JavaScript", "-e", `ObjC.import('CoreGraphics');ObjC.import('Foundation');
+ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1,0))).map(w=>[w.kCGWindowOwnerName,w.kCGWindowLayer,JSON.stringify(w.kCGWindowBounds),w.kCGWindowAlpha].join(' ')).join('\n')`)
 }
 
 func helperRunning() bool {

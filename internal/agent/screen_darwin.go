@@ -6,9 +6,11 @@ import (
 	"image"
 	"image/draw"
 	"image/jpeg"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -30,6 +32,7 @@ var cg struct {
 	key                    func(src uintptr, code uint16, down bool) uintptr
 	unicode                func(ev, n uintptr, s *uint16)
 	post                   func(tap uint32, ev uintptr)
+	setField               func(ev uintptr, field uint32, v int64)
 	cfBytes, cfLen         func(uintptr) uintptr
 	cfRelease              func(uintptr)
 }
@@ -38,6 +41,12 @@ type screen struct {
 	display uint32
 	down    int // basılı fare düğmesi; -1: yok
 	canType bool
+	clicks  int64 // art arda tıklama sayısı: macOS çift tıklamayı kendisi saymaz, olaydan okur
+	last    struct {
+		at     time.Time
+		x, y   float64
+		button int
+	}
 }
 
 func load(lib uintptr, m map[string]any) error {
@@ -66,7 +75,7 @@ func newScreen() (*screen, error) {
 	if err := errors.Join(load(g, map[string]any{"CGMainDisplayID": &cg.mainDisplay, "CGDisplayPixelsWide": &cg.pixelsWide, "CGDisplayPixelsHigh": &cg.pixelsHigh, "CGDisplayCreateImage": &cg.createImage,
 		"CGImageGetWidth": &cg.width, "CGImageGetHeight": &cg.height, "CGImageGetBytesPerRow": &cg.perRow, "CGImageGetDataProvider": &cg.provider, "CGDataProviderCopyData": &cg.copyData, "CGImageRelease": &cg.releaseImage,
 		"CGPreflightScreenCaptureAccess": &cg.screenOK, "CGRequestScreenCaptureAccess": &cg.askScreen, "CGPreflightPostEventAccess": &cg.inputOK, "CGRequestPostEventAccess": &cg.askInput,
-		"CGEventCreateMouseEvent": &cg.mouse, "CGEventCreateKeyboardEvent": &cg.key, "CGEventKeyboardSetUnicodeString": &cg.unicode, "CGEventPost": &cg.post}),
+		"CGEventCreateMouseEvent": &cg.mouse, "CGEventCreateKeyboardEvent": &cg.key, "CGEventKeyboardSetUnicodeString": &cg.unicode, "CGEventPost": &cg.post, "CGEventSetIntegerValueField": &cg.setField}),
 		load(f, map[string]any{"CFDataGetBytePtr": &cg.cfBytes, "CFDataGetLength": &cg.cfLen, "CFRelease": &cg.cfRelease})); err != nil {
 		return nil, err
 	}
@@ -152,6 +161,13 @@ func send(ev uintptr) {
 	}
 }
 
+func click(ev uintptr, n int64) {
+	if ev != 0 {
+		cg.setField(ev, 1, n) // kCGMouseEventClickState
+		send(ev)
+	}
+}
+
 func (s *screen) input(e inputEvent) {
 	if !s.canType {
 		return
@@ -167,11 +183,17 @@ func (s *screen) input(e inputEvent) {
 		down, up, drag := [3]uint32{1, 25, 3}, [3]uint32{2, 26, 4}, [3]uint32{6, 27, 7}
 		switch e.Action {
 		case "down":
+			if l := s.last; l.button == e.Button && time.Since(l.at) < 500*time.Millisecond && math.Abs(l.x-x) < 5 && math.Abs(l.y-y) < 5 {
+				s.clicks++
+			} else {
+				s.clicks = 1
+			}
+			s.last.at, s.last.x, s.last.y, s.last.button = time.Now(), x, y, e.Button
 			s.down = e.Button
-			send(cg.mouse(0, down[e.Button], x, y, btn[e.Button]))
+			click(cg.mouse(0, down[e.Button], x, y, btn[e.Button]), s.clicks)
 		case "up":
 			s.down = -1
-			send(cg.mouse(0, up[e.Button], x, y, btn[e.Button]))
+			click(cg.mouse(0, up[e.Button], x, y, btn[e.Button]), max(s.clicks, 1))
 		default:
 			if s.down >= 0 {
 				send(cg.mouse(0, drag[s.down], x, y, btn[s.down]))
