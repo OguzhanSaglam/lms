@@ -316,11 +316,6 @@ func cursor() (float64, float64) {
 
 // typeInWindow, yazı kutulu bir pencere açar; kutuya uzaktan tıklanır, yazılır ve Enter ile kapatılır. Yazılan metni döndürür.
 func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) string {
-	// Windows 11 makinesinin görüntüsünde bazen her pencerenin önünde duran bir sistem iletişim kutusu açık kalıyor.
-	if o := psh(`Get-CimInstance Win32_Process -Filter "Name='PickerHost.exe'"|%{"$($_.ProcessId) $($_.CreationDate) $($_.CommandLine) üst: $((Get-Process -Id $_.ParentProcessId -EA 0).ProcessName)";Stop-Process -Force -Id $_.ProcessId}`); o != "" {
-		t.Log("kapatılan sistem penceresi:", o)
-		time.Sleep(2 * time.Second)
-	}
 	out := filepath.Join(t.TempDir(), "yazilan.txt")
 	src := filepath.Join(t.TempDir(), "p.ps1")
 	_ = os.WriteFile(src, []byte("\ufeffAdd-Type -AssemblyName System.Windows.Forms,System.Drawing\n$f=New-Object Windows.Forms.Form;$f.Text='LMS yazi';$f.TopMost=$true;$f.StartPosition='CenterScreen';$x=New-Object Windows.Forms.TextBox;$x.Font=New-Object Drawing.Font('Arial',60);$x.Dock='Fill';$f.Width=500;$f.Height=300;$f.Controls.Add($x);$x.Add_KeyDown({if($_.KeyCode -eq 'Return'){[IO.File]::WriteAllText('"+out+"',$x.Text);$f.Close()}});$f.Add_Shown({$f.Activate();$x.Focus();[IO.File]::WriteAllText('"+out+".hazir','1')});[Windows.Forms.Application]::Run($f)\n"), 0o644)

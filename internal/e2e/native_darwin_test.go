@@ -300,7 +300,7 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 	}
 	tx, ty := center("text field 1")
 	ox, oy := center(`button "OK"`)
-	t.Logf("kutu %.3f,%.3f düğme %.3f,%.3f\n%s", tx, ty, ox, oy, windowList())
+	closePrompts(t)
 	click(tx, ty)
 	time.Sleep(time.Second)
 	t.Log("tıklamadan sonra:", state())
@@ -308,6 +308,7 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 	time.Sleep(time.Second)
 	shot(t, "yazi")
 	t.Log("yazdıktan sonra:", state())
+	closePrompts(t)
 	click(ox, oy)
 	select {
 	case s := <-got:
@@ -316,6 +317,26 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 		t.Log("ekrandaki pencereler:\n" + windowList())
 		return "(tıklama pencereyi kapatmadı)"
 	}
+}
+
+// closePrompts, macOS'un izin pencerelerini (UserNotificationCenter) kaydedip kapatır: sınama penceresinin üstünü örterler.
+func closePrompts(t *testing.T) {
+	s := osa(`set o to ""
+tell application "System Events"
+repeat with p in (every process whose name is "UserNotificationCenter")
+repeat with w in (every window of p)
+try
+set o to o & "- " & (value of every static text of w as text) & linefeed
+end try
+end repeat
+end repeat
+end tell
+return o`)
+	if s != "" {
+		t.Log("macOS izin pencereleri:\n" + s)
+	}
+	_ = exec.Command("killall", "UserNotificationCenter").Run()
+	time.Sleep(time.Second)
 }
 
 // windowList, ekrandaki pencereleri önden arkaya sıralar: sahibi, katmanı, yeri.

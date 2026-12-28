@@ -52,6 +52,7 @@ jobs:
         run: |
           New-Item -ItemType Directory shots | Out-Null
           $env:LMS_NATIVE='1'; $env:LMS_AGENT_PKG="$PWD\lms-agent.msi"; $env:LMS_SHOTS="$PWD\shots"
+          Set-NetFirewallProfile -All -NotifyOnListen False # sınama sunucusu port açınca Windows 11 bütün pencerelerin önüne soru çıkarıyor
           go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
       - uses: actions/upload-artifact@v4
         if: always()
