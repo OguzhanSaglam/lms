@@ -326,6 +326,7 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	t.Cleanup(func() { _ = c.Process.Kill() })
 	wait(t, "yazı penceresi", time.Minute, func() bool { _, err := os.Stat(out + ".hazir"); return err == nil })
 	time.Sleep(time.Second)
+	t.Log("tıklamadan önce:", windowInfo(c.Process.Pid))
 	// Windows 11 sınama makinesinde sistemin tam ekran karşılama/soru pencereleri (WWAHost, PickerHost) her şeyin
 	// önünde durur ve tıklamayı alır. Hangileri olduğu günlüğe yazılıp kapatılır.
 	if o := psh(`Get-CimInstance Win32_Process -Filter "Name='PickerHost.exe' or Name='WWAHost.exe'"|%{$_.CommandLine;Stop-Process -Force -Id $_.ProcessId}`); o != "" {
@@ -335,14 +336,31 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 	click(0.5, 0.42) // pencere ekranın ortasındadır
 	t.Log("UAC:", psh(`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA`), "pencere:", windowInfo(c.Process.Pid))
 	keys("A", "ş", "1", "x", "Backspace", "Enter")
+	time.Sleep(time.Second)
+	if _, err := os.Stat(out); err != nil {
+		t.Log("yazdıktan sonra:", windowInfo(c.Process.Pid))
+	}
 	wait(t, "yazılan metin", 30*time.Second, func() bool { _, err := os.Stat(out); return err == nil })
 	time.Sleep(200 * time.Millisecond)
 	return string(read(t, out))
 }
 
-// windowInfo, sınama penceresinin yerini ve o anda önde duran sürecin adını döndürür.
+// windowInfo, önde duran süreci, tıklanan noktadaki pencereyi ve görünen pencereleri önden arkaya döndürür.
 func windowInfo(pid int) string {
-	return psh(`Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,int[] r);}';$h=(Get-Process -Id ` + strconv.Itoa(pid) + `).MainWindowHandle;$r=New-Object int[] 4;[void][W]::GetWindowRect($h,$r);[uint32]$p=0;[void][W]::GetWindowThreadProcessId([W]::GetForegroundWindow(),[ref]$p);"$r önde: $((Get-Process -Id $p).ProcessName) $((Get-Process -Id $p).MainWindowTitle) (beklenen ` + strconv.Itoa(pid) + `, olan $p)"`)
+	return psh(`Add-Type 'using System;using System.Text;using System.Collections.Generic;using System.Runtime.InteropServices;public class W{
+public delegate bool P(IntPtr h,IntPtr l);public struct R{public int a,b,c,d;}public struct Q{public int x,y;}
+[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")]public static extern IntPtr WindowFromPoint(Q p);
+[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);
+[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")]public static extern int GetWindowLong(IntPtr h,int i);
+[DllImport("user32.dll")]public static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+[DllImport("user32.dll")]public static extern bool EnumWindows(P p,IntPtr l);
+[DllImport("dwmapi.dll")]public static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);
+public static string D(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);R r;GetWindowRect(h,out r);var c=new StringBuilder(99);GetClassName(h,c,99);int k;DwmGetWindowAttribute(h,14,out k,4);string n="?";try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{}return n+" "+p+" "+c+" "+r.a+","+r.b+","+r.c+","+r.d+" ex=0x"+GetWindowLong(h,-20).ToString("x")+" gizli="+k;}
+public static string L(){var l=new List<string>();l.Add("önde: "+D(GetForegroundWindow()));Q q;q.x=GetSystem(0)/2;q.y=GetSystem(1)*42/100;l.Add("noktada: "+D(WindowFromPoint(q)));EnumWindows((h,x)=>{if(IsWindowVisible(h)&&l.Count<14)l.Add("  "+D(h));return true;},IntPtr.Zero);return string.Join("\n",l);}
+[DllImport("user32.dll",EntryPoint="GetSystemMetrics")]public static extern int GetSystem(int i);}';[W]::L()+"` + "`nbeklenen " + `"+` + strconv.Itoa(pid) + `)
 }
 
 func helperRunning() bool {
