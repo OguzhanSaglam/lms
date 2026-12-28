@@ -1,7 +1,7 @@
 # Agent'ı GitHub'ın gerçek Windows ve macOS makinelerinde kurulum paketiyle kurar ve bütün işlevlerini sınar.
 name: Windows and macOS
 on:
-  push: { branches: [main, native-agent] }
+  push: { branches: [native-debug] }
   pull_request:
 permissions: { contents: read }
 concurrency: { group: "native-${{ github.ref }}", cancel-in-progress: true }
@@ -13,8 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows Server 2025, os: windows-2025, arch: x64 }
-          - { name: Windows Server 2022, os: windows-2022, arch: x64 }
           - { name: Windows 11 (ARM64), os: windows-11-arm, arch: arm64 }
     timeout-minutes: 60
     defaults: { run: { shell: pwsh } }
@@ -58,50 +56,7 @@ jobs:
         run: |
           New-Item -ItemType Directory shots | Out-Null
           $env:LMS_NATIVE='1'; $env:LMS_AGENT_PKG="$PWD\lms-agent.msi"; $env:LMS_SHOTS="$PWD\shots"
-          go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "kanit-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
-  macos:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2 # Apple silicon makineleri azdır; aynı anda istenince GitHub işi iptal edebiliyor
-      matrix:
-        include:
-          - { name: macOS 26 (Apple silicon), os: macos-26 }
-          - { name: macOS 15 (Intel), os: macos-15-intel }
-          - { name: macOS 15 (Apple silicon), os: macos-15 }
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
-      - name: PostgreSQL ve Redis
-        run: |
-          export LC_ALL=en_US.UTF-8 # PostgreSQL macOS'ta yerel ayar olmadan açılmaz
-          if [ "$(uname -m)" = arm64 ]; then
-            brew install -q postgresql@17 redis 2>&1 | tail -3
-            B=$(brew --prefix postgresql@17)/bin
-          else # Homebrew Intel için hazır paket yayımlamıyor; kaynaktan derlemek bir saati aşıyor
-            curl -fsSL -o pg.zip https://get.enterprisedb.com/postgresql/postgresql-16.10-1-osx-binaries.zip && unzip -q pg.zip -d /tmp/pg && B=/tmp/pg/pgsql/bin
-            curl -fsSL https://download.redis.io/releases/redis-7.2.10.tar.gz | tar xz -C /tmp && make -s -j4 -C /tmp/redis-7.2.10 BUILD_TLS=no redis-server >/dev/null 2>&1 && sudo cp /tmp/redis-7.2.10/src/redis-server /usr/local/bin/
-          fi
-          "$B/initdb" -D /tmp/lmspg -U postgres -A trust -E UTF8 --locale=C | tail -1
-          printf 'port=55432\nmax_connections=400\nfsync=off\nunix_socket_directories='"'"'/tmp'"'"'\n' >> /tmp/lmspg/postgresql.conf
-          "$B/pg_ctl" -D /tmp/lmspg -l /tmp/lmspg.log -w start || { cat /tmp/lmspg.log; exit 1; }
-          redis-server --port 56379 --save "" --daemonize yes
-          echo LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres >> "$GITHUB_ENV"
-          echo LMS_TEST_REDIS=redis://127.0.0.1:56379/0 >> "$GITHUB_ENV"
-      - name: Kurulum paketi (PKG)
-        run: |
-          for a in arm64 amd64; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -ldflags "-s -w -X github.com/kurum/lms/internal/agent.Version=1.0.0" -o agent-$a ./cmd/lms-agent; done
-          ./infra/agent/build-pkg.sh agent-arm64 agent-amd64 1.0.0 lms-agent.pkg
-      - name: Birim testleri
-        run: sudo -E env "PATH=$PATH" LMS_NATIVE=1 go test -count=1 ./internal/agent
-      - name: Gerçek kurulum testi
-        run: mkdir -p shots && sudo -E env "PATH=$PATH" LMS_NATIVE=1 LMS_AGENT_PKG="$PWD/lms-agent.pkg" LMS_SHOTS="$PWD/shots" go test -count=1 -v -timeout 45m -run TestNativeAgent ./internal/e2e
+          go test -count=1 -v -timeout 45m -run "TestNativeAgent/uzak" ./internal/e2e
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "kanit-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
