@@ -1,0 +1,40 @@
+name: native
+on: { push: { branches: [native-agent] } }
+permissions: { contents: read }
+jobs:
+  win:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        continue-on-error: true
+        run: |
+          quser; whoami; (Get-Process -Id $PID).SessionId
+          Add-Type 'using System.Runtime.InteropServices;public class W{[DllImport("kernel32")]public static extern uint WTSGetActiveConsoleSessionId();}'
+          "console session: $([W]::WTSGetActiveConsoleSessionId())"
+          (Get-CimInstance Win32_ComputerSystem).UserName
+          Get-Process explorer,LogonUI,dwm -ea 0 | select Name,SessionId | ft
+          Get-Service *postgres* | ft; $env:PGBIN; $env:PGDATA
+          ls 'C:\Program Files (x86)' | ? Name -like '*WiX*'; where.exe wix redis-server memurai
+          (Get-NetFirewallProfile | select Name,Enabled | ft); Get-Service USBSTOR -ea 0
+          (Get-HotFix | select -First 5 | ft); choco --version
+          manage-bde -status C: | select -First 12
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - continue-on-error: true
+        run: |
+          sw_vers; uname -m; stat -f %Su /dev/console; id; csrutil status; launchctl managername
+          sudo launchctl managername; launchctl print gui/$(id -u) | head -5
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service,client,client_type,auth_value from access" | head -40
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" ".schema access"
+          which postgres redis-server pkgbuild productbuild go; brew list --versions | grep -i "postgres\|redis\|libpq"
+          sudo pfctl -s info | head -3; diskutil list external physical; fdesetup status
+          sysadminctl -screenLock status; sudo sysadminctl -secureTokenStatus runner
+          time system_profiler -json SPApplicationsDataType | wc -c
+          sudo dscl . -create /Users/lmst; sudo dscl . -create /Users/lmst UniqueID 777; sudo dscl . -create /Users/lmst PrimaryGroupID 20
+          printf 'passwd /Users/lmst Ilk-Parola-1234\n' | sudo dscl .; echo "rc $?"; dscl . -authonly lmst Ilk-Parola-1234; echo "auth $?"
+          printf 'passwd /Users/lmst Iki-Parola-1234\n' | sudo dscl .; dscl . -authonly lmst Iki-Parola-1234; echo "auth2 $?"
+          sudo sysadminctl -secureTokenStatus lmst; sudo pwpolicy -setglobalpolicy minChars=8; echo "pw $?"; sudo pwpolicy -getglobalpolicy
+          sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on; screencapture -x -t jpg /tmp/a.jpg; ls -la /tmp/a.jpg; sips -g pixelWidth /tmp/a.jpg
