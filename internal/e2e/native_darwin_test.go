@@ -140,10 +140,10 @@ func checkUpdates(t *testing.T, id, osType string) {
 		i := strings.Index(b, "* Label: Safari")
 		_, rest, _ := strings.Cut(b[i:], "Version: ")
 		ver, _, _ := strings.Cut(rest, ",")
-		r := agent.Native().InstallPatch(context.Background(), "", agent.Detection{Type: "macos", FixedVersion: ver}, nil, "")
+		r := agent.Native().InstallPatch(context.Background(), "", agent.Detection{Type: "macos", Name: "Safari", FixedVersion: ver}, nil, "")
 		t.Logf("Safari %s: çıkış %d %v\n%s", ver, r.Exit, r.Err, r.Log)
 		if r.Err != nil {
-			t.Error("Apple güncellemesi kurulamadı")
+			t.Error("Apple güncellemesi kurulamadı\n", b)
 		}
 	}
 }

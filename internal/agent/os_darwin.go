@@ -219,10 +219,13 @@ func (m mac) InstallPatch(ctx context.Context, _ string, d Detection, opt map[st
 	if d.Type == "app" && file != "" {
 		return m.InstallPackage(ctx, "pkg", file, "")
 	}
-	label, restart := "", false
+	label, restart, name := "", false, d.Name
+	if name == "" {
+		name = "macOS"
+	}
 	l := strings.Split(run(ctx, 10*time.Minute, "", "softwareupdate", "--list").Log, "\n")
 	for i, x := range l {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(x), "* Label: "); ok && i+1 < len(l) && strings.Contains(l[i+1], "Version: "+d.FixedVersion+",") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(x), "* Label: "); ok && i+1 < len(l) && strings.HasPrefix(strings.TrimSpace(l[i+1]), "Title: "+name) && strings.Contains(l[i+1], "Version: "+d.FixedVersion+",") { // Safari ile macOS aynı sürüm numarasını taşıyabilir
 			label, restart = v, strings.Contains(l[i+1], "Action: restart")
 		}
 	}
