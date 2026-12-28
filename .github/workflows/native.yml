@@ -31,20 +31,21 @@ jobs:
             curl.exe -fsSL -o pg.zip https://get.enterprisedb.com/postgresql/postgresql-16.10-1-windows-x64-binaries.zip
             Expand-Archive pg.zip C:\pg; $bin='C:\pg\pgsql\bin'
           }
+          # Windows 49152 üstündeki portları kendine ayırabilir; bu yüzden 15432 ve 16379 kullanılır.
           # PostgreSQL yönetici hesabıyla açılmaz; servis olarak NetworkService ile çalışır.
           New-Item -ItemType Directory C:\lmspg | Out-Null
           & "$bin\initdb.exe" -D C:\lmspg\data -U postgres -A trust -E UTF8 --locale=C | Select-Object -Last 2
-          Add-Content C:\lmspg\data\postgresql.conf "port=55432`nmax_connections=400`nfsync=off"
+          Add-Content C:\lmspg\data\postgresql.conf "port=15432`nmax_connections=400`nfsync=off"
           icacls C:\lmspg /grant 'NETWORK SERVICE:(OI)(CI)F' /T /Q | Out-Null
           & "$bin\pg_ctl.exe" register -N lmspg -D C:\lmspg\data; Start-Service lmspg
           curl.exe -fsSL -o redis.zip https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip
           Expand-Archive redis.zip C:\redis
-          Set-Content C:\redis\lms.conf 'port 56379','bind 127.0.0.1','save ""'
+          Set-Content C:\redis\lms.conf 'port 16379','bind 127.0.0.1','save ""'
           icacls C:\redis /grant 'NETWORK SERVICE:(OI)(CI)F' /T /Q | Out-Null
           C:\redis\redis-server.exe --service-install C:\redis\lms.conf --service-name lmsredis; Start-Service lmsredis
-          $ok=$false; foreach ($i in 1..30) { if ((C:\redis\redis-cli.exe -p 56379 ping) -eq 'PONG') { $ok=$true; break }; Start-Sleep 1 }
+          $ok=$false; foreach ($i in 1..30) { if ((C:\redis\redis-cli.exe -p 16379 ping) -eq 'PONG') { $ok=$true; break }; Start-Sleep 1 }
           if (-not $ok) { throw 'Redis açılmadı' }
-          "LMS_TEST_PG=postgres://postgres@127.0.0.1:55432/postgres", "LMS_TEST_REDIS=redis://127.0.0.1:56379/0" | Add-Content $env:GITHUB_ENV
+          "LMS_TEST_PG=postgres://postgres@127.0.0.1:15432/postgres", "LMS_TEST_REDIS=redis://127.0.0.1:16379/0" | Add-Content $env:GITHUB_ENV
       - name: Kurulum paketi (MSI)
         run: |
           go build -trimpath -ldflags "-s -w -X github.com/kurum/lms/internal/agent.Version=1.0.0" -o lms-agent.exe ./cmd/lms-agent

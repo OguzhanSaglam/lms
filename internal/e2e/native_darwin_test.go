@@ -215,16 +215,9 @@ func answerConsent(t *testing.T, yes bool) {
 			return false
 		}
 		time.Sleep(500 * time.Millisecond)
-		shot(t, "onay")
 		last = osa(findButton(b, true))
 		return last == "true"
 	})
-}
-
-func shot(t *testing.T, name string) {
-	if d := os.Getenv("LMS_SHOTS"); d != "" {
-		_ = exec.Command("screencapture", "-x", filepath.Join(d, name+"-macos.png")).Run()
-	}
 }
 
 const tcc = "/Library/Application Support/com.apple.TCC/TCC.db"
@@ -306,7 +299,6 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 	t.Log("tıklamadan sonra:", state())
 	keys("A", "ş", "1", "x", "Backspace")
 	time.Sleep(time.Second)
-	shot(t, "yazi")
 	t.Log("yazdıktan sonra:", state())
 	closePrompts(t)
 	click(ox, oy)
@@ -320,8 +312,10 @@ return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
 }
 
 // closePrompts, macOS'un izin pencerelerini (UserNotificationCenter) kaydedip kapatır: sınama penceresinin üstünü örterler.
+// Pencereler görüntü alınmaya başladıktan birkaç saniye sonra da çıkabilir; üç saniye boyunca yenisi görülmeyene kadar beklenir.
 func closePrompts(t *testing.T) {
-	s := osa(`set o to ""
+	for i, quiet := 0, 0; quiet < 3 && i < 20; i++ {
+		s := osa(`set o to ""
 tell application "System Events"
 repeat with p in (every process whose name is "UserNotificationCenter")
 repeat with w in (every window of p)
@@ -332,11 +326,13 @@ end repeat
 end repeat
 end tell
 return o`)
-	if s != "" {
-		t.Log("macOS izin pencereleri:\n" + s)
+		if quiet++; s != "" {
+			t.Log("macOS izin penceresi:\n" + s)
+			_ = exec.Command("killall", "UserNotificationCenter").Run()
+			quiet = 0
+		}
+		time.Sleep(time.Second)
 	}
-	_ = exec.Command("killall", "UserNotificationCenter").Run()
-	time.Sleep(time.Second)
 }
 
 // windowList, ekrandaki pencereleri önden arkaya sıralar: sahibi, katmanı, yeri.
