@@ -28,7 +28,7 @@ Kurumsal sertifikanız varsa `infra/secrets/console.pem` ve `console-key.pem` do
 
 **Güncelleme:** yeni sürümün dosyalarını aynı klasöre açın, `./install.sh` komutunu yeniden çalıştırın. Şema değişiklikleri kendiliğinden uygulanır. **Geri alma:** eski sürümün imajıyla başlatın; gerekirse `docker compose run --rm <servis> migrate down <servis>`.
 
-**Yedek:** her gece `docker compose exec -T postgres pg_dumpall -U postgres | gzip > yedek.sql.gz` ve `minio-data` birimi. Geri yüklemeyi en az bir kez deneyin.
+**Yedek:** her gece `docker compose exec -T postgres pg_dumpall -U postgres | gzip > yedek.sql.gz` ve `s3-data` birimi. Geri yüklemeyi en az bir kez deneyin.
 
 ## 2. Kubernetes kurulumu
 

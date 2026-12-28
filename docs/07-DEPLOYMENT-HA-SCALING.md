@@ -12,7 +12,7 @@
 | Redis (Sentinel/Cluster) | 3 | 2 vCPU / 8 GB | Cache + WS pub/sub |
 | Kafka | 3 broker | 4 vCPU / 16 GB | RF=3, min.insync.replicas=2 |
 | OpenSearch | 3 node | 8 vCPU / 32 GB, 1 TB SSD | SIEM hot storage; veri node'ları ayrı olabilir |
-| Object storage | S3 uyumlu | — | MinIO (çok node) veya bulut S3 |
+| Object storage | S3 uyumlu | — | Bulut S3, Ceph ya da çok sunuculu başka bir S3 deposu |
 | Load balancer / ingress | 2 | — | API gateway + agent gateway |
 | SIEM ingestion node'ları | 2–3 | 8 vCPU / 32 GB | Kafka producer'lar |
 | Distribution node (merkez) | 1 | 4 vCPU / 8 GB, 2 TB | HQ cache |
@@ -69,4 +69,4 @@
 
 ## 7. Küçük kurulum (Docker Compose)
 
-200 cihaz altı ortamlar için `infra/docker-compose.yml`: PostgreSQL, Redis, Kafka (tek broker), OpenSearch (tek node), ClamAV, VictoriaMetrics, tüm servisler, MinIO. Kurulum: `infra/install.sh` (docs/09 §1). Aynı container image'ları kullanılır; K8s'e geçiş veri taşınarak yapılır. Bu paket production hedefi için K8s'tir; Compose yalnızca küçük ölçek içindir.
+200 cihaz altı ortamlar için `infra/docker-compose.yml`: PostgreSQL, Redis, Kafka (tek broker), OpenSearch (tek node), ClamAV, VictoriaMetrics, tüm servisler, versitygw (S3). Kurulum: `infra/install.sh` (docs/09 §1). Aynı container image'ları kullanılır; K8s'e geçiş veri taşınarak yapılır. Bu paket production hedefi için K8s'tir; Compose yalnızca küçük ölçek içindir.

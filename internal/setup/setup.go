@@ -101,7 +101,7 @@ func Init(dir string, out io.Writer) error {
 		"app.env":      fmt.Sprintf("SERVICE_KEY=%s\nDATA_KEY=%s\nAPP_DB_PASSWORD=%s\nREDIS_PASSWORD=%s\nS3_ACCESS_KEY=%s\nS3_SECRET_KEY=%s\nAGENT_UPDATE_PUBLIC_KEY=%s\n", Secret(), Secret(), app, redis, s3u, s3p, base64.StdEncoding.EncodeToString(upPub)),
 		"identity.env": fmt.Sprintf("JWT_SIGNING_KEY=%s\n", Secret()),
 		"pam.env":      fmt.Sprintf("PAM_MASTER_KEYS=%s\n", MasterKey("k1")),
-		"infra.env":    fmt.Sprintf("POSTGRES_PASSWORD=%s\nAPP_DB_PASSWORD=%s\nREDIS_PASSWORD=%s\nMINIO_ROOT_USER=%s\nMINIO_ROOT_PASSWORD=%s\nKAFKA_CLUSTER_ID=%s\n", pg, app, redis, s3u, s3p, base64.RawURLEncoding.EncodeToString(cluster)),
+		"infra.env":    fmt.Sprintf("POSTGRES_PASSWORD=%s\nAPP_DB_PASSWORD=%s\nREDIS_PASSWORD=%s\nROOT_ACCESS_KEY=%s\nROOT_SECRET_KEY=%s\nKAFKA_CLUSTER_ID=%s\n", pg, app, redis, s3u, s3p, base64.RawURLEncoding.EncodeToString(cluster)),
 	}
 	for _, f := range []struct {
 		n string

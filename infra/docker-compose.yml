@@ -33,7 +33,7 @@ x-env: &env
   AGENT_PUBLIC_URL: https://${AGENT_HOST:?AGENT_HOST gerekli}:${AGENT_PORT:-8443}
 
 x-s3: &s3
-  S3_ENDPOINT: http://minio:9000
+  S3_ENDPOINT: http://s3:9000
   S3_BUCKET: lms-content
 
 services:
@@ -115,18 +115,19 @@ services:
       timeout: 5s
       retries: 40
 
-  minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+  # S3 uyumlu nesne deposu; dosyaları doğrudan diske yazar. (MinIO, Docker imajlarını Eylül 2026'da yayından kaldırdı.)
+  s3:
+    image: versity/versitygw:v1.12.0
     restart: unless-stopped
-    command: server /data
+    command: ["--port", ":9000", "--health", "/health", "posix", "/data"]
     env_file: [{ path: ./secrets/infra.env }]
-    volumes: [minio-data:/data]
+    volumes: [s3-data:/data]
     networks: [internal] # paketler agent-gateway üzerinden akar; nesne deposu dışarı açılmaz
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 30
 
   clamav:
     image: clamav/clamav:stable
@@ -179,7 +180,7 @@ services:
       UPLOAD_DIR: /uploads
     depends_on:
       <<: *deps
-      minio: { condition: service_healthy }
+      s3: { condition: service_healthy }
     volumes: ["./data/uploads:/uploads"]
 
   itsm:
@@ -218,7 +219,7 @@ services:
     depends_on:
       <<: *deps
       opensearch: { condition: service_healthy }
-      minio: { condition: service_healthy }
+      s3: { condition: service_healthy }
     secrets: [console_pem, console_key_pem]
     networks: [internal, edge]
     ports: ["514:5514/udp", "514:5514/tcp", "6514:6514"]
@@ -270,7 +271,7 @@ services:
     volumes: ["./data/recordings:/work"]
     depends_on:
       <<: *deps
-      minio: { condition: service_healthy }
+      s3: { condition: service_healthy }
 
   reporting:
     <<: *app
@@ -342,6 +343,6 @@ volumes:
   redis-data:
   kafka-data:
   opensearch-data:
-  minio-data:
+  s3-data:
   clamav-data:
   metrics-data:

@@ -114,24 +114,26 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: { name: minio }
-spec: { selector: { app: minio }, ports: [{ port: 9000 }] }
+metadata: { name: s3 }
+spec: { selector: { app: s3 }, ports: [{ port: 9000 }] }
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: { name: minio }
+metadata: { name: s3 }
 spec:
-  selector: { matchLabels: { app: minio } }
+  selector: { matchLabels: { app: s3 } }
   template:
-    metadata: { labels: { app: minio } }
+    metadata: { labels: { app: s3 } }
     spec:
       enableServiceLinks: false
       containers:
-        - name: minio
-          image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-          args: [server, /data]
+        - name: s3
+          image: versity/versitygw:v1.12.0
+          args: ["--port", ":9000", "--health", "/health", posix, /data]
           envFrom: [{ secretRef: { name: lms-infra } }]
-          readinessProbe: { httpGet: { path: /minio/health/live, port: 9000 } }
+          readinessProbe: { httpGet: { path: /health, port: 9000 } }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes: [{ name: data, emptyDir: {} }]
 ---
 apiVersion: v1
 kind: Service

@@ -8,7 +8,7 @@ permissions: { contents: read }
 concurrency: { group: "install-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   compose:
-    name: Docker Compose (Kafka, OpenSearch, MinIO, ClamAV)
+    name: Docker Compose (Kafka, OpenSearch, S3, ClamAV)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -59,7 +59,7 @@ jobs:
           kubectl create secret tls lms-tls --cert=secrets/console.pem --key=secrets/console-key.pem
           kubectl create configmap init-databases --from-file=../infra/init-databases.sh
           kubectl apply -f ../infra/test/k8s-deps.yaml
-          for d in statefulset/postgres statefulset/kafka statefulset/opensearch deploy/redis deploy/minio; do kubectl rollout status $d --timeout 300s; done
+          for d in statefulset/postgres statefulset/kafka statefulset/opensearch deploy/redis deploy/s3; do kubectl rollout status $d --timeout 300s; done
       - name: Helm kurulumu
         run: |
           helm install lms infra/helm/lms -n lms -f infra/test/kind-values.yaml --wait --timeout 12m || { kubectl get pods -o wide; kubectl get events --sort-by=.lastTimestamp | tail -40; exit 1; }

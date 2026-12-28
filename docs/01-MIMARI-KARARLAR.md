@@ -92,7 +92,7 @@ Diyagramlar: `diagrams/` klasöründeki Mermaid kaynakları.
 **Gerekçe:** HA, yatay ölçek, rolling update. Compose paketi aynı image'ları kullanır.
 
 ### ADR-08: HA modeli — aktif/pasif DB failover, stateless servisler
-**Karar:** Uygulama servisleri stateless, en az 2 replica. PostgreSQL: primary + synchronous standby (Patroni veya bulut yönetimli). Agent gateway ve SIEM ingestion en az 2 node. Object storage için S3 uyumlu servis (MinIO/Longhorn veya bulut S3).
+**Karar:** Uygulama servisleri stateless, en az 2 replica. PostgreSQL: primary + synchronous standby (Patroni veya bulut yönetimli). Agent gateway ve SIEM ingestion en az 2 node. Object storage için S3 uyumlu servis (Ceph/Longhorn veya bulut S3).
 **Gerekçe:** 2.000 cihazlı kurumda kesinti maliyeti yüksektir; ancak multi-region aktif-aktif bu ölçekte gerekmez. Bölgeler arası DR: günlük snapshot + object storage replication.
 
 ### ADR-09: Remote control — WebSocket relay, doğrudan bağlantı yok

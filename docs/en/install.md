@@ -29,7 +29,7 @@ To use your own certificate, replace `infra/secrets/console.pem` and `console-ke
 
 **Update:** put the new files in the same folder and run `./install.sh` again. Schema changes are applied automatically. **Roll back:** start the previous image, and if needed run `docker compose run --rm <service> migrate down <service>`.
 
-**Backup:** every night, run `docker compose exec -T postgres pg_dumpall -U postgres | gzip > backup.sql.gz` and copy the `minio-data` volume. Try a restore at least once.
+**Backup:** every night, run `docker compose exec -T postgres pg_dumpall -U postgres | gzip > backup.sql.gz` and copy the `s3-data` volume. Try a restore at least once.
 
 ## 2. Kubernetes
 

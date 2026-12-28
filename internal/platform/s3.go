@@ -17,7 +17,7 @@ import (
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// S3, SigV4 imzalı küçük bir S3 istemcisidir (MinIO ve AWS uyumlu, path-style).
+// S3, SigV4 imzalı küçük bir S3 istemcisidir (AWS ve uyumlu depolar, path-style).
 type S3 struct {
 	Endpoint, Public, Bucket, Region, Access, Secret string
 	Client                                           *http.Client

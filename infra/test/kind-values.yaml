@@ -5,7 +5,7 @@ postgres: { host: "postgres:5432", sslmode: disable, maxConnsPerPod: 5 }
 redis: { addr: "redis:6379" }
 kafka: { brokers: "kafka-0.kafka:9092", replication: 1, partitions: 3 }
 opensearch: { endpoint: "http://opensearch:9200", replicas: 0, shards: 1 }
-s3: { endpoint: "http://minio:9000" }
+s3: { endpoint: "http://s3:9000" }
 clamav: { addr: "clamav:3310" }
 defaults:
   resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 512Mi } }

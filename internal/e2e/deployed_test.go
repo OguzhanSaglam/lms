@@ -12,7 +12,7 @@ import (
 	"github.com/kurum/lms/internal/svc/identity"
 )
 
-// TestDeployed, kurulmuş bir sistemi gerçek altyapısıyla (Kafka, OpenSearch, MinIO, ClamAV, PostgreSQL, Redis) sınar.
+// TestDeployed, kurulmuş bir sistemi gerçek altyapısıyla (Kafka, OpenSearch, S3 deposu, ClamAV, PostgreSQL, Redis) sınar.
 // Çalıştırmak için LMS_REMOTE_* değişkenleri verilir; örnekleri .github/workflows/install.yml içindedir.
 // LMS_REMOTE_DISRUPT: sınama sırasında altyapıyı yeniden başlatan komut.
 func TestDeployed(t *testing.T) {

@@ -35,7 +35,7 @@ else
   echo "2/4 $(t "Var olan anahtarlar kullanılıyor" "Using the existing keys")"
 fi
 if [ ! -f .env ]; then
-  pw=$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 20)
+  pw=$(LC_ALL=C tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom 2>/dev/null | head -c 20)
   sed -e "s|^CONSOLE_HOST=.*|CONSOLE_HOST=$1|" -e "s|^AGENT_HOST=.*|AGENT_HOST=$2|" -e "s|^BOOTSTRAP_ADMIN_EMAIL=.*|BOOTSTRAP_ADMIN_EMAIL=$3|" \
     -e "s|^BOOTSTRAP_ADMIN_PASSWORD=.*|BOOTSTRAP_ADMIN_PASSWORD=$pw|" -e "s|^LMS_LANG=.*|LMS_LANG=$LMS_LANG|" -e "s|^LMS_UID=.*|LMS_UID=$(id -u)|" -e "s|^LMS_GID=.*|LMS_GID=$(id -g)|" \
     -e "s|^KAFKA_CLUSTER_ID=.*|$(grep '^KAFKA_CLUSTER_ID=' secrets/infra.env)|" .env.example >.env
