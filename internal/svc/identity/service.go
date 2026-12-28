@@ -441,7 +441,7 @@ func (s *svc) certRoutes() {
 			return nil, err
 		}
 		c.Status(201)
-		return map[string]any{"id": id, "code": code, "expires_at": exp, "agent_url": s.Cfg.Str("AGENT_PUBLIC_URL", "https://agent.kurum.local")}, nil
+		return map[string]any{"id": id, "code": code, "expires_at": exp, "agent_url": s.Cfg.Str("AGENT_PUBLIC_URL", "https://agent.kurum.local"), "ca_pem": s.Cfg["CA_CERT"]}, nil
 	})
 	s.Write("POST /api/v1/enrollments/{id}/revoke", "endpoint.enroll", "endpoint.enrollment.revoke", func(c *p.Ctx) (any, error) {
 		id, err := c.ID("id")

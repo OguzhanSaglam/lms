@@ -267,3 +267,9 @@ pre { background: var(--raise); padding: 13px 15px; border-radius: 6px; overflow
 .me .lang { margin-left: auto }
 .login { position: relative }
 .corner { position: absolute; top: 18px; right: 18px; z-index: 1 }
+
+.row.wrap { flex-wrap: wrap }
+.qr { width: 260px; height: 260px; background: #fff; padding: 10px; border-radius: 10px }
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 40px }
+.links h2 { margin: 0 0 12px }
+.links .row { margin-top: 16px }
