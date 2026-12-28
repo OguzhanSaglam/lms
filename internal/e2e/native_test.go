@@ -365,6 +365,10 @@ func remoteScreen(t *testing.T, id string) {
 		wait(t, "fare", 20*time.Second, func() bool { x, y := cursor(); return near(x, p[0]) && near(y, p[1]) })
 	}
 	typed := prompt(t)
+	for _, a := range []string{"move", "down", "up"} { // pencereye uzaktan tıklanır, sonra yazılır
+		send(t, ws, obj{"type": "mouse", "action": a, "button": 0, "x": 0.5, "y": promptY})
+		time.Sleep(200 * time.Millisecond)
+	}
 	for _, k := range []string{"A", "ş", "1", "x", "Backspace", "Enter"} {
 		send(t, ws, obj{"type": "key", "key": k})
 		time.Sleep(150 * time.Millisecond)

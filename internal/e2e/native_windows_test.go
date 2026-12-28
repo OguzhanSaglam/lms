@@ -314,11 +314,13 @@ func cursor() (float64, float64) {
 	return float64(p.X) / float64(w), float64(p.Y) / float64(h)
 }
 
+const promptY = 0.42 // yazı kutusunun ekrandaki yeri
+
 // prompt, klavye girdisini alan gerçek bir pencere açar ve yazılanı döndürür.
 func prompt(t *testing.T) func() string {
 	out := filepath.Join(t.TempDir(), "yazilan.txt")
 	src := filepath.Join(t.TempDir(), "p.ps1")
-	_ = os.WriteFile(src, []byte("\ufeffAdd-Type -AssemblyName System.Windows.Forms\n$f=New-Object Windows.Forms.Form;$f.Text='LMS yazi';$f.TopMost=$true;$x=New-Object Windows.Forms.TextBox;$f.Controls.Add($x);$x.Add_KeyDown({if($_.KeyCode -eq 'Return'){[IO.File]::WriteAllText('"+out+"',$x.Text);$f.Close()}});$f.Add_Shown({$f.Activate();$x.Focus();[IO.File]::WriteAllText('"+out+".hazir','1')});[Windows.Forms.Application]::Run($f)\n"), 0o644)
+	_ = os.WriteFile(src, []byte("\ufeffAdd-Type -AssemblyName System.Windows.Forms,System.Drawing\n$f=New-Object Windows.Forms.Form;$f.Text='LMS yazi';$f.TopMost=$true;$f.StartPosition='CenterScreen';$x=New-Object Windows.Forms.TextBox;$x.Font=New-Object Drawing.Font('Arial',60);$x.Dock='Fill';$f.Width=500;$f.Height=300;$f.Controls.Add($x);$x.Add_KeyDown({if($_.KeyCode -eq 'Return'){[IO.File]::WriteAllText('"+out+"',$x.Text);$f.Close()}});$f.Add_Shown({$f.Activate();$x.Focus();[IO.File]::WriteAllText('"+out+".hazir','1')});[Windows.Forms.Application]::Run($f)\n"), 0o644)
 	c := exec.Command("powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", src)
 	if err := c.Start(); err != nil {
 		t.Fatal(err)

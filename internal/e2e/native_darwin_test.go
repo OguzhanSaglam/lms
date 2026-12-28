@@ -180,6 +180,29 @@ func osa(script string) string {
 	return sh("launchctl", "asuser", uid, "sudo", "-u", consoleUser(), "osascript", "-e", script)
 }
 
+// findButton pencereleri tek tek gezer: aynı anda penceresiz osascript süreçleri de bulunur.
+func findButton(name string, click bool) string {
+	act := ""
+	if click {
+		act = "click button \"" + name + "\" of w"
+	}
+	return `set seen to ""
+tell application "System Events"
+repeat with p in (every process whose name is "osascript")
+try
+repeat with w in (every window of p)
+set seen to seen & (name of every button of w as text) & ";"
+if exists button "` + name + `" of w then
+` + act + `
+return "true"
+end if
+end repeat
+end try
+end repeat
+end tell
+return "pencereler: " & seen`
+}
+
 func answerConsent(t *testing.T, yes bool) {
 	b := "Reddet"
 	if yes {
@@ -188,14 +211,13 @@ func answerConsent(t *testing.T, yes bool) {
 	last := ""
 	defer func() { t.Log("onay:", last) }()
 	wait(t, "onay penceresi", time.Minute, func() bool {
-		last = osa(`tell application "System Events" to tell (first process whose name is "osascript" and (count of windows) > 0) to exists button "` + b + `" of window 1`)
-		if last != "true" {
+		if last = osa(findButton(b, false)); last != "true" {
 			return false
 		}
 		time.Sleep(500 * time.Millisecond)
 		shot(t, "onay")
-		last = osa(`tell application "System Events" to tell (first process whose name is "osascript" and (count of windows) > 0) to click button "` + b + `" of window 1`)
-		return !strings.Contains(last, "error")
+		last = osa(findButton(b, true))
+		return last == "true"
 	})
 }
 
@@ -234,6 +256,8 @@ return ((x of p) / (item 1 of item 2 of f) as text) & " " & ((y of p) / (item 2 
 	y, _ := strconv.ParseFloat(f[1], 64)
 	return x, 1 - y
 }
+
+const promptY = 0.02 // macOS penceresi zaten öndedir; menü çubuğuna tıklamak odağı değiştirmez
 
 func prompt(t *testing.T) func() string {
 	got := make(chan string, 1)

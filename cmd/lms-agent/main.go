@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/kurum/lms/internal/agent"
 )
@@ -101,7 +102,15 @@ func run(args []string) error {
 		if err := uninstallService(*keep); err != nil {
 			fmt.Fprintln(os.Stderr, tr("uyarı")+":", agent.TrError(err))
 		}
-		return os.RemoveAll(*dir)
+		// Kapanmakta olan süreç dosyaları kısa süre daha açık tutabilir (Windows açık dosyayı silmez).
+		var err error
+		for i := 0; i < 60; i++ {
+			if err = os.RemoveAll(*dir); err == nil {
+				return nil
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		return err
 	case "status":
 		id, _, err := agent.LoadIdentity(*dir)
 		if err != nil {

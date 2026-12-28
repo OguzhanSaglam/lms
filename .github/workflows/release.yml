@@ -1,0 +1,58 @@
+# Kurulum paketleri. "v1.2.0" gibi bir etiket gönderilince bütün sistemler için derler ve GitHub sürümüne ekler.
+# Paketler imzasızdır; Windows ve macOS uyarısını kaldırmak için kendi kod imzalama sertifikanızla imzalayın (docs/09 §4).
+name: release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+permissions: { contents: read }
+env: { LD: -s -w -X github.com/kurum/lms/internal/agent.Version= }
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { '0.0.1' }
+          foreach ($a in @(@('amd64','x64'), @('arm64','arm64'))) {
+            $env:GOARCH=$a[0]; $env:CGO_ENABLED='0'
+            go build -trimpath -ldflags "$env:LD$v" -o "lms-agent-windows-$($a[0]).exe" ./cmd/lms-agent; if ($LASTEXITCODE) { exit 1 }
+            ./infra/agent/build-msi.ps1 -Exe "lms-agent-windows-$($a[0]).exe" -Version $v -Arch $a[1] -Out "lms-agent-$($a[1]).msi"
+          }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "lms-agent-*" }
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: |
+          v=${GITHUB_REF_NAME#v}; case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) v=0.0.1 ;; esac
+          for a in arm64 amd64; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -ldflags "$LD$v" -o "lms-agent-darwin-$a" ./cmd/lms-agent; done
+          ./infra/agent/build-pkg.sh lms-agent-darwin-arm64 lms-agent-darwin-amd64 "$v" lms-agent.pkg
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: "lms-agent*" }
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: |
+          v=${GITHUB_REF_NAME#v}; case "$v" in [0-9]*.[0-9]*.[0-9]*) ;; *) v=0.0.1 ;; esac
+          for a in arm64 amd64; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -ldflags "$LD$v" -o "lms-agent-linux-$a" ./cmd/lms-agent; done
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: "lms-agent-*" }
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: sha256sum lms-agent* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes lms-agent* SHA256SUMS
+        env: { GH_TOKEN: "${{ github.token }}" }

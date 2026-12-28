@@ -52,7 +52,7 @@ export async function fill(open, fields, submit) {
 if (process.env.SETUP) {
   const { setup } = await import(process.env.SETUP); await setup({ page, nav, fill, btn, step, shots, url })
 }
-const TABS = { genel: [], cihazlar: [], politikalar: [], yamalar: ['Tüm katalog', 'Dağıtımlar', 'Katalog kaynakları'], yazilim: ['Paketler'], mobil: ['Profiller', 'Komutlar'], deneyim: [], talepler: ['Bana atanan', 'Tümü'], varliklar: ['Lisanslar'], izleme: ['İzlenen cihazlar'], olaylar: ['Log arama', 'Kurallar', 'Kaynaklar'], zafiyetler: [], tehditler: ['Müdahaleler', 'Veri koruma', 'Koruma kuralları'], erisim: ['Hesaplar', 'Uzak oturumlar', 'Uzak oturum kuralı'], raporlar: [], denetim: [], ayarlar: ['Roller', 'Dizin', 'Şubeler', 'Gruplar', 'Kayıt kodları', 'Bildirimler'] }
+const TABS = { genel: [], cihazlar: [], politikalar: [], yamalar: ['Tüm katalog', 'Dağıtımlar', 'Katalog kaynakları'], yazilim: ['Paketler'], mobil: ['Profiller', 'Uygulamalar', 'Komutlar'], deneyim: [], talepler: ['Bana atanan', 'Tümü'], varliklar: ['Lisanslar'], izleme: ['İzlenen cihazlar'], olaylar: ['Log arama', 'Kurallar', 'Kaynaklar'], zafiyetler: [], tehditler: ['Müdahaleler', 'Veri koruma', 'Koruma kuralları'], erisim: ['Hesaplar', 'Uzak oturumlar', 'Uzak oturum kuralı'], raporlar: [], denetim: [], ayarlar: ['Roller', 'Dizin', 'Mobil bağlantı', 'Şubeler', 'Gruplar', 'Kayıt kodları', 'Bildirimler'] }
 const inspect = async name => {
   await page.waitForTimeout(450)
   const t = await page.locator('main').innerText()
