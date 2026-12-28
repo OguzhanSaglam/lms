@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -68,7 +69,11 @@ func (a *Agent) remote(ctx context.Context, raw json.RawMessage) {
 		_ = send(map[string]any{"type": "chat", "text": tr("Ekran paylaşılamıyor: %s", trText(err.Error()))})
 		return
 	}
-	defer cap.Stop()
+	// Oturum bitince yakalama hemen kapanır. Ekran değişmiyorsa aşağıdaki okuma yeni kare gelene kadar beklerdi
+	// ve yardımcı süreç oturumdan sonra da çalışmayı sürdürürdü.
+	stop := sync.OnceFunc(cap.Stop)
+	defer stop()
+	defer context.AfterFunc(ctx, stop)()
 	in, out := cap.In, cap.Out
 	go func() { // yardımcının uyarıları (ör. eksik izin) destek uzmanına iletilir
 		sc := bufio.NewScanner(cap.Err)
@@ -114,9 +119,9 @@ func (a *Agent) remote(ctx context.Context, raw json.RawMessage) {
 		if _, err := io.ReadFull(br, b); err != nil {
 			return
 		}
-		w, stop := context.WithTimeout(ctx, 10*time.Second)
+		w, done := context.WithTimeout(ctx, 10*time.Second)
 		err := c.Write(w, websocket.MessageBinary, b)
-		stop()
+		done()
 		if err != nil {
 			return
 		}
