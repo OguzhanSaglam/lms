@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -428,7 +429,8 @@ func highIntegrity(t windows.Token) windows.Token {
 		l := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_INTEGRITY}}
 		err = windows.SetTokenInformation(d, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&l)), l.Size())
 	}
-	if err != nil {
+	if err != nil { // denetim yine çalışır, yalnızca yönetici olarak açılmış pencerelere tıklanamaz
+		slog.Warn("bütünlük düzeyi yükseltilemedi", "err", err)
 		d.Close()
 		return t
 	}
