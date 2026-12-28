@@ -2,19 +2,27 @@
 
 Bu belge neyin çalıştığını, neyin nasıl sınandığını ve neyin **sınanmadığını** söyler. Canlıya almadan önce 2. ve 3. bölümü okuyun.
 
+Sınamaların üçü GitHub üzerinde her gönderimde yeniden çalışır: [sunucu ve konsol](https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml), [Windows ve macOS agent](https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml), [tam kurulum](https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml).
+
 ## 1. Çalışan ve sınanan
 
 | Alan | Nasıl sınandı |
 |---|---|
-| Kurulum betiği, 20 servis, konsol HTTPS | `install.sh` gerçek Docker Compose ile çalıştırıldı; veritabanı ve Redis kesilip geri getirildi, servisler kendiliğinden toparlandı |
+| **Tek sunucu kurulumu** | `install.sh`, `Dockerfile` ile derlenen imajla ve gerçek Kafka 3.8, OpenSearch 2.17, S3 deposu ve ClamAV ile. Cihaz kaydı, paket dağıtımı, EICAR taraması ve log arama denenir; Kafka, OpenSearch ve Redis çalışırken yeniden başlatılır, görev ve log kaybolmaz |
+| **Kubernetes** | Helm ile gerçek bir kümeye (kind) kurulum ve sürüm yükseltme; aynı denemeler |
+| **Windows agent** | Windows Server 2022, Windows Server 2025 ve Windows 11 (ARM64) makinelerinde MSI ile kurulum. Aşağıdaki 12 adım |
+| **macOS agent** | macOS 15 (Intel ve Apple silicon) ve macOS 26 (Apple silicon) makinelerinde PKG ile kurulum. Aynı 12 adım |
 | Giriş: parola + iki adımlı doğrulama, kurumsal giriş (OIDC), LDAP eşitleme | Tarayıcı; taklit OIDC sağlayıcı; gerçek OpenLDAP sunucusu |
 | Linux agent: kayıt, envanter, paket kurma/kaldırma, kendini güncelleme, kayıttan çıkma | Gerçek `.deb` paketleri; indirme sırasında süreç öldürme; içeriği yolda bozma |
 | Ağdan yalıtma (Linux) | Ayrı ağ ad alanında gerçek nftables ve gerçek dinleyiciler |
 | Uzaktan destek (Linux/X11): onay, ekran, fare, kayıt, kayıt izleme | Sanal ekran + tarayıcı |
-| Paket yükleme, zararlı taraması, nesne deposu | Kaynaktan derlenmiş MinIO; gerçek ClamAV ve EICAR test dosyası |
+| Paket yükleme, zararlı taraması, nesne deposu | Gerçek S3 deposu (versitygw), gerçek ClamAV ve EICAR test dosyası |
 | Şube içerik sunucusu | 50 cihaz aynı paketi istedi, merkezden 1 indirme yapıldı |
 | Yama dalgaları, durdurma, zafiyetten düzeltmeye, SLA, onay zinciri, SIEM korelasyonu, PAM, EDR, DLP, DEX, MDM, raporlar, bildirimler | Uçtan uca testler (`internal/e2e`), gerçek PostgreSQL ve Redis |
+| iPhone ve Android bağlayıcısı | Benzetilmiş telefonlarla kayıt, sertifika, profil, uygulama, komut ve silme. İletiler Apple'ın ve Google'ın yayımladığı protokol tanımlarıyla karşılaştırıldı (geliştirme makinesinde) |
 | Konsolun bütün sayfaları | `console/e2e/smoke.mjs`, masaüstü ve telefon genişliğinde |
+
+**Windows ve macOS'ta sınanan 12 adım:** kurulum ve servis, envanter, politika, yazılım kurma ve kaldırma, sistem güncellemeleri, tehdit algılama ve süreç sonlandırma, yerel yönetici parolasını değiştirme, USB engelleme, uzak ekran (izin isteme, görüntü, fare ve klavye), ağdan yalıtma, agent'ın kendini güncellemesi, kayıttan çıkma ve kaldırma. Makineler sanaldır: gerçek bir USB bellek takılmadı; macOS'ta USB, harici disk görüntüsüyle denendi. macOS ekran izni, kullanıcının Sistem Ayarları'nda verdiği iznin yerine sınama makinesinde kayıtla verildi.
 
 Sayılar ve güvenlik senaryoları: `12-YUK-GUVENLIK-TESTI.md`.
 
@@ -22,24 +30,22 @@ Sayılar ve güvenlik senaryoları: `12-YUK-GUVENLIK-TESTI.md`.
 
 | Konu | Durum | Canlıdan önce |
 |---|---|---|
-| **Windows ve macOS agent** | Derleniyor, bu işletim sistemlerinde hiç çalıştırılmadı | Sanal makinede kayıt, yama taraması, MSI kurulumu, yalıtma ve uzak ekranı deneyin. En büyük belirsizlik budur |
-| **Kafka** | Testler süreç içi Kafka taklidiyle yapıldı; compose ayarı gerçek imajla denenmedi | `install.sh` sonrası `docker compose ps` ile sağlığını, bir cihaz kaydıyla olay akışını doğrulayın |
-| **OpenSearch** | Protokol taklit sunucuyla sınandı | Bir log kaynağı bağlayıp Log arama'yı deneyin |
-| **`Dockerfile` ile çıkan imaj** | GitHub Actions'ta her gönderimde derleniyor, ama bu imajla tam kurulum denenmedi; kurulum testi aynı ikili dosya ve konsolla, farklı bir taban imajda yapıldı | İlk `install.sh` çalıştırması bunu sınar |
-| **Kubernetes** | Helm şablonları Kubernetes 1.30 şemasıyla doğrulandı, kümeye kurulmadı | Test kümesinde kurun |
+| **Gerçek iPhone ve Android** | Bağlayıcı yazıldı, gerçek telefonla denenmedi | Apple sertifikası ve Google kaydı kurumunuz adına alınır: `13-MOBIL-BAGLANTI.md`. Google'ın kurum içi kullanım koşulunu okuyun |
+| **Windows 10, Intel/AMD Windows 11** | Aynı MSI ve aynı kod; bu sürümlerde ayrıca denenmedi | Pilot gruba bu sürümlerden birer cihaz koyun |
+| **Agent paketlerinin imzası** | MSI ve PKG imzasızdır; Windows ve macOS elle kurulumda uyarı gösterir | Kurumunuzun kod imzalama sertifikasıyla imzalayın (`09-KURULUM-ADIMLARI.md` §4) |
+| **Kubernetes girişi ve yedekli altyapı** | Küme sınamasında bağlantı doğrudan servislere yapıldı; ingress, çok kopyalı Kafka ve PostgreSQL denenmedi | Kendi kümenizde ingress'i ve bir düğümün kapanmasını deneyin |
 | **Entra ID, Active Directory, MSRC, KEV/EPSS, SMTP, Teams/Slack** | Gerçek servislere bağlanılmadı | Her birini kendi hesabınızla bir kez deneyin |
 
 ## 3. Yok
 
 | Konu | Not |
 |---|---|
-| Apple MDM ve Android Enterprise protokolü | Mobil bölümü kayıt, profil ve komut akışını yönetir ama cihazla kendi basit protokolüyle konuşur. iPhone/Android yönetmek için Apple MDM sertifikası ve Google kurumsal kaydı alınıp bir bağlayıcı yazılmalıdır |
-| macOS ekran paylaşımı, yerel yönetici parolası değişimi, USB engelleme | Apple izinleri ve imzalı uygulama gerektirir |
+| Apple Business Manager ile otomatik kayıt, toplu uygulama lisansı (VPP) | Telefonlar QR kodla tek tek kaydedilir |
+| Apple silicon'da macOS sürümünü uzaktan yükseltme | Apple bunu yalnızca kullanıcıya ya da Mac'i kaydeden bir MDM'e açar; agent kullanıcıya bildirim gösterir. Safari gibi sistem dışı güncellemeler kurulur |
 | Wayland oturumlarında ekran paylaşımı | Yalnızca X11 |
 | Çekirdek düzeyinde EDR algılayıcısı (ETW, minifilter, eBPF) | Süreçler birkaç saniyede bir taranır; çok kısa ömürlü süreç kaçabilir. Antivirüs yerine geçmez |
 | WMI ve Microsoft 365 log bağlayıcıları | Windows logları Winlogbeat/NXLog ile HTTP girişine verilir |
 | Parola sıfırlama portalı (SSPR), işletim sistemi kurulumu, ZTNA, çok kiracılılık | Yol haritasında |
-| Agent pencerelerinin İngilizcesi | Konsol ve sunucu metinleri Türkçe ve İngilizcedir; agent'ın çalışanın ekranında açtığı pencereler yalnızca Türkçedir |
 | Dış sızma testi | Canlıya almadan önce bağımsız bir ekibe yaptırın |
 
 ## 4. Geliştirme

@@ -2,42 +2,48 @@
 
 Read sections 2 and 3 before you go live.
 
+Three of the test sets run again on GitHub with every push: [server and console](https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml), [Windows and macOS agent](https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml), [full installation](https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml).
+
 ## 1. Working and tested
 
 | Area | How it was tested |
 |---|---|
-| Installer, 20 services, console over HTTPS | `install.sh` was run with real Docker Compose. The database and Redis were stopped and started again, and the services recovered by themselves |
+| **One-server installation** | `install.sh` with the image from the `Dockerfile` and real Kafka 3.8, OpenSearch 2.17, S3 storage and ClamAV. Covers enrolment, package deployment, the EICAR scan and log search. Kafka, OpenSearch and Redis are restarted while in use, and no task or log is lost |
+| **Kubernetes** | Helm installation and upgrade on a real cluster (kind), with the same checks |
+| **Windows agent** | Installed from the MSI on Windows Server 2022, Windows Server 2025 and Windows 11 (ARM64), with the 12 steps below |
+| **macOS agent** | Installed from the PKG on macOS 15 (Intel and Apple silicon) and macOS 26 (Apple silicon), with the same 12 steps |
 | Sign-in: password with two steps, single sign-on (OIDC), LDAP sync | Browser, a mock OIDC provider, a real OpenLDAP server |
 | Linux agent: enrolment, inventory, install and uninstall, self-update, removal | Real `.deb` packages, killing the process during a download, corrupting content on the way |
 | Network isolation (Linux) | Real nftables rules and listeners in a separate network namespace |
 | Remote support (Linux/X11): consent, screen, mouse, recording, playback | Virtual display and a browser |
-| Package upload, malware scan, object storage | MinIO built from source, real ClamAV and the EICAR test file |
+| Package upload, malware scan, object storage | Real S3 storage (versitygw), real ClamAV and the EICAR test file |
 | Branch content server | 50 devices asked for the same package and head office served one download |
 | Patch waves and stopping, from vulnerability to fix, resolution times, approvals, SIEM correlation, privileged access, EDR, DLP, experience, mobile, reports, notifications | End-to-end tests (`internal/e2e`) with real PostgreSQL and Redis |
+| iPhone and Android connector | Simulated phones: enrolment, certificates, profiles, apps, commands and wipe. Messages were compared with the protocol definitions that Apple and Google publish (on the development machine) |
 | Every console page | `console/e2e/smoke.mjs`, at desktop and phone width |
+
+**The 12 steps on Windows and macOS:** installation and service, inventory, policies, installing and removing software, system updates, detecting a threat and ending a process, changing the local administrator password, USB blocking, remote screen (asking for consent, picture, mouse and keyboard), network isolation, agent self-update, unenrolling and removal. These are virtual machines, so no real USB stick was plugged in. On macOS, USB blocking was tried with an external disk image, and the screen permission was set on the test machine instead of being granted by a user in System Settings.
 
 ## 2. Written, not tested in the real environment
 
 | Topic | State | Before you go live |
 |---|---|---|
-| **Windows and macOS agent** | Compiles, has never been run on those systems | Try enrolment, patch scan, MSI install, isolation and remote screen on a virtual machine. This is the largest unknown |
-| **Kafka** | Tests used an in-process stand-in. The Compose settings were not tried with the real image | After `install.sh`, check its health with `docker compose ps` and enrol one device |
-| **OpenSearch** | The protocol was tested against a mock server | Connect one log source and try the log search |
-| **The image from the `Dockerfile`** | GitHub Actions builds it on every push, but a full installation has not been run with it. The installer test used the same binary and console on another base image | The first `install.sh` run tests this |
-| **Kubernetes** | Helm templates were checked against the Kubernetes 1.30 schemas, not installed | Install on a test cluster |
+| **Real iPhones and Android phones** | The connector is written, but has not been tried with a real phone | Your organisation gets the Apple certificate and the Google enrolment: see [phones](phones.md). Read Google's rule on in-house use first |
+| **Windows 10, and Windows 11 on Intel or AMD** | Same MSI and same code, not tried separately on these versions | Put one device of each in your pilot group |
+| **Signing of the agent packages** | The MSI and PKG are unsigned, so Windows and macOS show a warning when you install by hand | Sign them with your own code signing certificate ([installation](install.md), section 4) |
+| **Kubernetes ingress and redundant infrastructure** | The cluster test connected directly to the services. Ingress and multi-copy Kafka and PostgreSQL were not tried | Try the ingress and the loss of one node on your own cluster |
 | **Entra ID, Active Directory, MSRC, KEV/EPSS, SMTP, Teams, Slack** | Never connected to the real services | Try each one once with your own account |
 
 ## 3. Missing
 
 | Topic | Note |
 |---|---|
-| Apple MDM and Android Enterprise protocols | The mobile section handles enrolment, profiles and commands, but talks to devices with its own simple protocol. Managing real phones needs an Apple MDM certificate, a Google enterprise enrolment and a connector |
-| Screen sharing, local administrator password change and USB blocking on macOS | Need Apple permissions and a signed app |
+| Automatic enrolment with Apple Business Manager, volume app licensing (VPP) | Phones are enrolled one by one with a QR code |
+| Remote macOS version upgrades on Apple silicon | Apple allows this only to the user, or to an MDM that the Mac is enrolled in. The agent shows the user a notification. Other Apple updates, such as Safari, are installed |
 | Screen sharing on Wayland | X11 only |
 | Kernel-level EDR sensor (ETW, minifilter, eBPF) | Processes are scanned every few seconds, so a very short one can be missed. This does not replace antivirus |
 | WMI and Microsoft 365 log connectors | Send Windows logs to the HTTP input with Winlogbeat or NXLog |
 | Self-service password reset, operating system deployment, ZTNA, multi-tenancy | On the roadmap |
-| English in the agent | The dialogs that the agent shows on the employee's screen are in Turkish only |
 | External penetration test | Have an independent team do one before you go live |
 
 ## 4. Measurements

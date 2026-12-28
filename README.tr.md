@@ -2,6 +2,8 @@
 
 <p align="center"><strong>Uç nokta yönetimi, yama, destek masası, güvenlik izleme ve ayrıcalıklı erişim tek konsolda, kendi sunucunuzda.</strong><br>1.000–2.000 cihazlı kurumlar için. Konsol Türkçe ve İngilizce.</p>
 
+<p align="center"><a href="https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml/badge.svg?branch=main" alt="Sunucu ve konsol sınamaları"></a> <a href="https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml/badge.svg?branch=main" alt="Windows ve macOS agent sınamaları"></a> <a href="https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml/badge.svg?branch=main" alt="Kurulum sınamaları"></a></p>
+
 <p align="center"><a href="README.md">English</a></p>
 
 <p align="center"><img src="docs/screenshots/tr/hero.png" alt="LMS genel bakış ekranı, bilgisayarda ve telefonda: her cihaz bir karo, şubelere göre gruplu" width="100%"></p>
@@ -35,7 +37,11 @@
 <td width="50%" valign="top"><a href="docs/screenshots/tr/software.png"><img src="docs/screenshots/tr/software.png" alt="Yazılım dağıtımı ve ilerlemesi"></a><br>Yazılım dağıtımı ve ilerlemesi</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="docs/screenshots/tr/mobile-devices.png"><img src="docs/screenshots/tr/mobile-devices.png" alt="Telefon ve tabletler"></a><br>Telefon ve tabletler</td>
+<td width="50%" valign="top"><a href="docs/screenshots/tr/mobile-devices.png"><img src="docs/screenshots/tr/mobile-devices.png" alt="Telefon ve tabletler; iPhone ve Android tek listede"></a><br>Telefon ve tabletler; iPhone ve Android tek listede</td>
+<td width="50%" valign="top"><a href="docs/screenshots/tr/mobile-device.png"><img src="docs/screenshots/tr/mobile-device.png" alt="Tek telefon: kilitleme, kayıp modu, profiller, uygulamalar ve silme"></a><br>Tek telefon: kilitleme, kayıp modu, profiller, uygulamalar ve silme</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/tr/mobile-enrol.png"><img src="docs/screenshots/tr/mobile-enrol.png" alt="Telefonu kod okutarak kaydetme"></a><br>Telefonu kod okutarak kaydetme</td>
 <td width="50%" valign="top"><a href="docs/screenshots/tr/experience.png"><img src="docs/screenshots/tr/experience.png" alt="Cihaz başına açılış süresi, çökme ve donmalar"></a><br>Cihaz başına açılış süresi, çökme ve donmalar</td>
 </tr>
 </table>
@@ -102,15 +108,28 @@ LMS_LANG=tr ./install.sh lms.kurum.local agent.kurum.local admin@kurum.local
 
 Betik imajı derler, bütün anahtar ve parolaları üretir, servisleri başlatır. Cihaz kaydı, Kubernetes, kurumsal giriş ve yedekleme [kurulum belgesindedir](docs/09-KURULUM-ADIMLARI.md).
 
+## Nerede çalışır
+
+Bu tablodaki her şey sınandı. Agent ve kurulum sınamaları her değişiklikte GitHub üzerinde yeniden çalışır.
+
+| | Sınandığı yer | Nasıl |
+|---|---|---|
+| **Windows agent** | Windows Server 2022, Windows Server 2025, Windows 11 | GitHub'daki Windows makinelerine MSI ile kuruldu |
+| **macOS agent** | macOS 15 (Intel ve Apple silicon), macOS 26 (Apple silicon) | GitHub'daki Mac'lere PKG ile kuruldu |
+| **Linux agent** | Ubuntu 24.04 | Paketler, ağ yalıtımı ve uzak ekran |
+| **Tek sunucu** | Kafka, OpenSearch, S3 deposu ve ClamAV ile Docker Compose | Tam kurulum. Sınama sürerken servisler yeniden başlatılır, kayıp olmaz |
+| **Kubernetes** | Gerçek bir kümede Helm chart'ı | Kurulum ve sürüm yükseltme |
+| **iPhone ve Android** | Benzetilmiş telefonlar | Apple'ın ve Google'ın protokol tanımlarıyla karşılaştırıldı |
+
+Windows ve macOS'ta envanter, politika, yazılım, sistem güncellemeleri, tehdit algılama, yerel yönetici parolası, USB engelleme, uzak ekran, ağ yalıtımı, kendini güncelleme ve kaldırma sınanır.
+
 ## Canlıya almadan önce
 
-Sunucu tarafı uçtan uca testlerle sınandı, ama bazı parçalar gerçek ortamını henüz görmedi:
+- **Telefonlar:** Apple bildirim sertifikasını ve Google kurumsal kaydını yalnızca kendi kurumunuz alabilir. Henüz gerçek bir telefon bağlanmadı ve Google yalnızca kurum içi kullanımı kısıtlıyor. [Telefon belgesinden](docs/13-MOBIL-BAGLANTI.md) başlayın.
+- **Kod imzası:** agent paketleri imzasızdır; kendi sertifikanızla imzalayana kadar Windows ve macOS uyarı gösterir.
+- **Pilot:** yaklaşık 10 cihazla başlayın ve bağımsız bir ekibe sızma testi yaptırın.
 
-- **Windows ve macOS agent'ı** derleniyor, bu sistemlerde hiç çalıştırılmadı. Linux sınandı.
-- **Kafka ve OpenSearch** taklitleriyle sınandı; **Helm chart'ı** bir kümeye kurulmadı.
-- Gerçek iPhone ve Android yönetimi için Apple MDM sertifikası, Google kurumsal kaydı ve henüz yazılmamış bir bağlayıcı gerekir.
-
-Tam liste: [uygulama durumu](docs/11-UYGULAMA-DURUMU.md). Yaklaşık 10 cihazlık bir pilotla başlayın.
+Tam liste: [uygulama durumu](docs/11-UYGULAMA-DURUMU.md).
 
 ## Nasıl kuruldu
 
@@ -157,6 +176,7 @@ go test ./...
 | Belge | İçerik |
 |---|---|
 | [Kurulum](docs/09-KURULUM-ADIMLARI.md) | Tek sunucu, Kubernetes, agent dağıtımı |
+| [iPhone ve Android bağlantısı](docs/13-MOBIL-BAGLANTI.md) | Apple sertifikası, Google kaydı, sınırlar |
 | [Uygulama durumu](docs/11-UYGULAMA-DURUMU.md) | Ne çalışıyor, ne sınandı, ne yok |
 | [Yük ve güvenlik testi](docs/12-YUK-GUVENLIK-TESTI.md) | Ölçümler ve senaryolar |
 | [Kullanım akışları](docs/10-KULLANIM-AKISLARI.md) | Uçtan uca 8 senaryo |

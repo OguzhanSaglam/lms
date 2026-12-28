@@ -2,6 +2,8 @@
 
 <p align="center"><strong>Self-hosted endpoint management, patching, service desk, security monitoring and privileged access in one console.</strong><br>Built for organisations with 1,000 to 2,000 devices. The console is in English and Turkish.</p>
 
+<p align="center"><a href="https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/ci.yml/badge.svg?branch=main" alt="Server and console tests"></a> <a href="https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/native.yml/badge.svg?branch=main" alt="Windows and macOS agent tests"></a> <a href="https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml"><img src="https://github.com/OguzhanSaglam/lms/actions/workflows/install.yml/badge.svg?branch=main" alt="Installation tests"></a></p>
+
 <p align="center"><a href="README.tr.md">Türkçe</a></p>
 
 <p align="center"><img src="docs/screenshots/en/hero.png" alt="LMS overview on a computer and a phone: every device is one tile, grouped by site" width="100%"></p>
@@ -35,7 +37,11 @@
 <td width="50%" valign="top"><a href="docs/screenshots/en/software.png"><img src="docs/screenshots/en/software.png" alt="Software deployment with per-device progress"></a><br>Software deployment with per-device progress</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="docs/screenshots/en/mobile-devices.png"><img src="docs/screenshots/en/mobile-devices.png" alt="Phones and tablets"></a><br>Phones and tablets</td>
+<td width="50%" valign="top"><a href="docs/screenshots/en/mobile-devices.png"><img src="docs/screenshots/en/mobile-devices.png" alt="Phones and tablets, with iPhone and Android in one list"></a><br>Phones and tablets, with iPhone and Android in one list</td>
+<td width="50%" valign="top"><a href="docs/screenshots/en/mobile-device.png"><img src="docs/screenshots/en/mobile-device.png" alt="One phone: lock, lost mode, profiles, apps and wipe"></a><br>One phone: lock, lost mode, profiles, apps and wipe</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/screenshots/en/mobile-enrol.png"><img src="docs/screenshots/en/mobile-enrol.png" alt="Enrolling a phone by scanning a code"></a><br>Enrolling a phone by scanning a code</td>
 <td width="50%" valign="top"><a href="docs/screenshots/en/experience.png"><img src="docs/screenshots/en/experience.png" alt="Start-up time, crashes and hangs per device"></a><br>Start-up time, crashes and hangs per device</td>
 </tr>
 </table>
@@ -102,15 +108,28 @@ LMS_LANG=en ./install.sh lms.example.com agent.example.com admin@example.com
 
 The script builds the image, generates every key and password, and starts the services. Enrolling devices, Kubernetes, single sign-on and backups are covered in the [installation guide](docs/en/install.md).
 
+## What it runs on
+
+Everything in this table is tested. The agent and installation tests run again on GitHub with every change.
+
+| | Tested on | How |
+|---|---|---|
+| **Windows agent** | Windows Server 2022, Windows Server 2025, Windows 11 | Installed from the MSI on Windows machines at GitHub |
+| **macOS agent** | macOS 15 (Intel and Apple silicon), macOS 26 (Apple silicon) | Installed from the PKG on Macs at GitHub |
+| **Linux agent** | Ubuntu 24.04 | Packages, network isolation and remote screen |
+| **One server** | Docker Compose with Kafka, OpenSearch, S3 storage and ClamAV | Full installation. Services are restarted during the test and nothing is lost |
+| **Kubernetes** | Helm chart on a real cluster | Installation and upgrade |
+| **iPhone and Android** | Simulated phones | Checked against Apple's and Google's protocol definitions |
+
+On Windows and macOS the test covers inventory, policies, software, system updates, threat detection, the local administrator password, USB blocking, remote screen, network isolation, self-update and removal.
+
 ## Before you go live
 
-The server side has been tested end to end, but some parts have never met their real environment:
+- **Phones:** your organisation needs an Apple push certificate and a Google enterprise enrolment, which nobody else can get for you. No physical phone has been connected yet, and Google restricts purely in-house use. Start with the [phone guide](docs/en/phones.md).
+- **Code signing:** the agent packages are unsigned, so Windows and macOS show a warning until you sign them with your own certificate.
+- **Pilot:** start with about 10 devices, and have an independent team do a penetration test.
 
-- The **Windows and macOS agents** compile, but have never been run on those systems. Linux has been tested.
-- **Kafka and OpenSearch** were tested with stand-ins, and the **Helm chart** has not been installed on a cluster.
-- Managing real iPhones and Android devices needs an Apple MDM certificate and a Google enterprise enrolment, plus a connector that is not written yet.
-
-Read the full list in [what works and what does not](docs/en/status.md) and start with a pilot of about 10 devices.
+The full list is in [what works and what does not](docs/en/status.md).
 
 ## How it is built
 
@@ -154,4 +173,4 @@ Translations live in `console/src/en.ts` and `internal/platform/i18n.go`. `npm r
 
 ## Documentation
 
-English: [installation](docs/en/install.md), [status and test results](docs/en/status.md). The full architecture, data model, API and security documents are in [Turkish](README.tr.md#belgeler).
+English: [installation](docs/en/install.md), [phones](docs/en/phones.md), [status and test results](docs/en/status.md). The full architecture, data model, API and security documents are in [Turkish](README.tr.md#belgeler).

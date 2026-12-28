@@ -61,11 +61,32 @@ kubectl -n lms create secret tls lms-tls --cert=fullchain.pem --key=privkey.pem
 
 ## 4. Agent dağıtımı
 
-1. **Derleyin ve imzalayın:** `infra/build-agents.sh 1.0.0` (Go 1.26 gerekir). Çıktı: Windows, Linux ve macOS dosyaları, imzaları ve `ca.pem`.
-2. Windows'ta "bilinmeyen yayıncı" uyarısı almamak için dosyayı kurumun kod imzalama sertifikasıyla imzalayın (`signtool`). Güncelleme imzasını (`.sig`) bu adımdan **sonra** yeniden üretin: `lms sign-agent infra/secrets/update-key.pem <dosya> <sürüm> windows/amd64`
-3. Konsolda Cihazlar > Cihaz ekle ile kod üretin; toplu dağıtımda aynı kod birden çok cihazda kullanılabilir.
-4. **Cihazda (yönetici olarak):** `lms-agent install --server https://agent.kurum.local:8443 --ca ca.pem --code KOD`. GPO, SCCM ya da Intune ile sessizce çalıştırılabilir.
-5. **Agent güncelleme:** Yazılım > Paket yükle > "LMS Agent sürümü" ile dosyayı ve imzasını yükleyip dağıtın. Yeni sürüm sunucuya bağlanamazsa agent eskisine kendiliğinden döner.
+1. **Paketleri üretin.** Depoya `v1.0.0` gibi bir etiket gönderin: GitHub, Windows (x64 ve ARM64) için MSI, macOS için tek PKG, Linux için x64 ve ARM64 dosyalarını derleyip sürüm sayfasına ekler (`.github/workflows/release.yml`). Kendi makinenizde derlemek için `infra/build-agents.sh 1.0.0` (Go 1.26) kullanın; bu betik kurulum paketi değil, yalın program dosyalarını üretir.
+2. **Kod imzası.** Paketler imzasızdır; elle kurulumda Windows "bilinmeyen yayıncı", macOS "geliştirici doğrulanamadı" uyarısı gösterir. Yaygın dağıtımdan önce imzalayın: Windows'ta `signtool`, macOS'ta `infra/agent/build-pkg.sh` betiğine `SIGN_APP` ve `SIGN_PKG` (Apple Developer ID) vererek.
+3. **Kod üretin:** Cihazlar > Cihaz ekle. Ekran, seçtiğiniz sistem için komutu ve `ca.pem` dosyasını hazır verir. Aynı kod birden çok cihazda kullanılabilir.
+4. **Cihazda kurun** (GPO, SCCM, Intune ya da Jamf ile sessizce de çalışır):
+
+```bat
+:: Windows, yönetici komut istemi
+msiexec /i lms-agent-x64.msi /qn SERVER=https://agent.kurum.local:8443 CODE=KOD CA=C:\ca.pem
+```
+
+```bash
+# macOS: önce konsolun verdiği setup.json yazılır, sonra paket kurulur
+sudo installer -pkg lms-agent.pkg -target /
+
+# Linux
+sudo ./lms-agent-linux-amd64 install --server https://agent.kurum.local:8443 --ca ca.pem --code KOD
+```
+
+   **macOS'ta uzak ekran:** Apple bu izni yalnızca kullanıcıya ya da MDM'e bırakır. Kullanıcı bir kez Sistem Ayarları > Gizlilik ve Güvenlik altında "Ekran Kaydı" ve "Erişilebilirlik" için LMS agent'a izin verir. İzin yoksa uzman oturumda bunu açıklayan bir ileti görür.
+
+5. **Agent güncelleme:** dosyayı güncelleme anahtarıyla imzalayın, sonra Yazılım > Paket yükle > "LMS Agent sürümü" ile yükleyip dağıtın. MSI ya da PKG değil, yalın program dosyası yüklenir. Kod imzası varsa önce o atılır. Yeni sürüm sunucuya bağlanamazsa agent eskisine kendiliğinden döner.
+
+```bash
+lms sign-agent infra/secrets/update-key.pem lms-agent-windows-amd64.exe 1.0.1 windows/amd64
+```
+
 6. **Şube içerik sunucusu** (15+ cihazlı şubeler): "Şube içerik sunucusu" türünde kod üretin.
 
 ```bash
@@ -75,6 +96,8 @@ docker run -d --name lms-node --restart unless-stopped -p 8384:8384 -v lms-node:
 ```
 
 7. Önce 10 cihazlık pilot grupla başlayın.
+
+Telefon ve tabletler için: `13-MOBIL-BAGLANTI.md`.
 
 ## 5. Politika ve ilk görevler
 
@@ -93,7 +116,7 @@ docker run -d --name lms-node --restart unless-stopped -p 8384:8384 -v lms-node:
 ## 7. Doğrulama kontrol listesi
 
 - [ ] Konsola kurumsal hesap + MFA ile giriş yapılabiliyor
-- [ ] Pilot cihaz enrollment + ilk envanter başarılı
+- [ ] Her işletim sistemi sürümünden bir pilot cihaz kaydoldu ve envanteri geldi
 - [ ] Cihaz sertifikası yenilemesi çalışıyor (kısa süreli test sertifikasıyla dene)
 - [ ] Distribution node içerik cache'i çalışıyor (şube LAN trafiğini izle)
 - [ ] Patch tarama pilot grupta sonuç üretiyor

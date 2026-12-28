@@ -62,11 +62,32 @@ kubectl -n lms create secret tls lms-tls --cert=fullchain.pem --key=privkey.pem
 
 ## 4. Agents
 
-1. **Build and sign:** `infra/build-agents.sh 1.0.0` (needs Go 1.26) creates the Windows, Linux and macOS files, their signatures and `ca.pem`.
-2. To avoid the "unknown publisher" warning on Windows, sign the file with your code signing certificate (`signtool`). Then create the update signature again: `lms sign-agent infra/secrets/update-key.pem <file> <version> windows/amd64`
-3. In the console, open Devices and choose Add device to get a code. One code can be used on many devices.
-4. **On the device, as administrator:** `lms-agent install --server https://agent.example.com:8443 --ca ca.pem --code CODE`. It also runs silently from Group Policy, SCCM or Intune.
-5. **Updating agents:** upload the file and its signature under Software as an agent release, then deploy it. If the new version cannot reach the server, the agent goes back to the old one.
+1. **Build the packages.** Push a tag such as `v1.0.0`. GitHub builds an MSI for Windows (x64 and ARM64), one PKG for macOS and the Linux files (x64 and ARM64), and adds them to the release page (`.github/workflows/release.yml`). To build on your own machine, use `infra/build-agents.sh 1.0.0` (Go 1.26), which creates the plain program files and not the packages.
+2. **Code signing.** The packages are unsigned, so a manual installation shows an "unknown publisher" warning on Windows and an "unidentified developer" warning on macOS. Sign them before a wide rollout: with `signtool` on Windows, and on macOS by passing `SIGN_APP` and `SIGN_PKG` (Apple Developer ID) to `infra/agent/build-pkg.sh`.
+3. **Create a code:** open Devices and choose Add device. The screen gives you the command for the system you pick, and the `ca.pem` file. One code can be used on many devices.
+4. **Install on the device.** It also runs silently from Group Policy, SCCM, Intune or Jamf:
+
+```bat
+:: Windows, administrator command prompt
+msiexec /i lms-agent-x64.msi /qn SERVER=https://agent.example.com:8443 CODE=CODE CA=C:\ca.pem
+```
+
+```bash
+# macOS: write the setup.json that the console gives you, then install the package
+sudo installer -pkg lms-agent.pkg -target /
+
+# Linux
+sudo ./lms-agent-linux-amd64 install --server https://agent.example.com:8443 --ca ca.pem --code CODE
+```
+
+   **Remote screen on macOS:** Apple leaves this permission to the user or an MDM. The user allows the LMS agent once under System Settings, Privacy & Security, in "Screen Recording" and "Accessibility". Without it, the technician sees a message in the session that explains what to do.
+
+5. **Updating agents:** sign the file with the update key, upload it under Software as an agent release, then deploy it. Upload the plain program file, not the MSI or PKG. If you code-sign the file, do that first. If the new version cannot reach the server, the agent goes back to the old one.
+
+```bash
+lms sign-agent infra/secrets/update-key.pem lms-agent-windows-amd64.exe 1.0.1 windows/amd64
+```
+
 6. **Branch content server**, for sites with 15 or more devices:
 
 ```bash
@@ -77,10 +98,12 @@ docker run -d --name lms-node --restart unless-stopped -p 8384:8384 -v lms-node:
 
 7. Start with a pilot group of 10 devices.
 
+For phones and tablets, see [phones](phones.md).
+
 ## 5. Checklist
 
 - [ ] Signing in with a company account and two steps works
-- [ ] A pilot device enrolled and sent its inventory
+- [ ] One pilot device of each operating system version enrolled and sent its inventory
 - [ ] A patch scan and a software deployment worked in the pilot group
 - [ ] The branch content server served a package on the local network
 - [ ] Administrator actions appear in the audit log

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 version=$1 out=${2:-dist/agents} keys=${LMS_SECRETS:-infra/secrets}
 pub=$(cat "$keys/update-pub.b64")
 mkdir -p "$out"
-for t in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
   os=${t%/*} arch=${t#*/} ext=
   [ "$os" = windows ] && ext=.exe
   f=$out/lms-agent-$os-$arch$ext

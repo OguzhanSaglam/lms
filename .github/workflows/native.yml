@@ -1,5 +1,5 @@
 # Agent'ı GitHub'ın gerçek Windows ve macOS makinelerinde kurulum paketiyle kurar ve bütün işlevlerini sınar.
-name: native
+name: Windows and macOS
 on:
   push: { branches: [main, native-agent] }
   pull_request:
