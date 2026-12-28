@@ -22,6 +22,16 @@ type win struct{}
 
 func Native() Platform { return win{} }
 
+// startup, servise görünmez bir UTF-8 konsolu açar. Alt süreçler (PowerShell, netsh, msiexec) bunu devralır;
+// yoksa çıktılarındaki Türkçe karakterler servis hesabının eski kod sayfasında kaybolur.
+func startup() {
+	k := windows.NewLazySystemDLL("kernel32.dll")
+	if r, _, _ := k.NewProc("AllocConsole").Call(); r != 0 {
+		_, _, _ = k.NewProc("SetConsoleOutputCP").Call(65001)
+		_, _, _ = k.NewProc("SetConsoleCP").Call(65001)
+	}
+}
+
 // DPAPI (LocalMachine): anahtar dosyası başka bilgisayara kopyalansa da açılamaz.
 func dpapi(b []byte, enc bool) ([]byte, error) {
 	if len(b) == 0 {

@@ -25,8 +25,12 @@ require (
 	github.com/jezek/xgb v1.3.1
 	github.com/kbinani/screenshot v0.0.0-20250624051815-089614a94018
 	github.com/klauspost/compress v1.21.0
+	github.com/micromdm/plist v0.4.0
 	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/redis/go-redis/v9 v9.24.1
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
+	github.com/smallstep/pkcs7 v0.1.1
+	github.com/smallstep/scep v0.0.0-20241223071629-a37a330173bc
 	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261223045904-d440928ec96b
@@ -52,7 +56,7 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 replace go.uber.org/atomic => github.com/uber-go/atomic v1.11.0
@@ -60,3 +64,5 @@ replace go.uber.org/atomic => github.com/uber-go/atomic v1.11.0
 replace gopkg.in/yaml.v3 => github.com/go-yaml/yaml v0.0.0-20220527083530-f6f7691b1fde
 
 replace gopkg.in/check.v1 => github.com/go-check/check v0.0.0-20201130134442-10cb98267c6c
+
+replace golang.org/x/telemetry => github.com/golang/telemetry v0.0.0-20261209163622-71384a4e5764

@@ -64,6 +64,7 @@ func TestMain(m *testing.M) {
 			"WAVE_INTERVAL": "300ms", "CONTENT_INTERVAL": "300ms", "RETRY_BACKOFF": "10ms", "SLA_INTERVAL": "300ms", "PAM_TICK": "300ms", "POLL_TICK": "100ms", "RULE_RELOAD": "500ms", "SNAPSHOT_INTERVAL": "500ms", "CATALOG_CACHE": "1ms",
 			"COLD_MAX_WAIT": "500ms", "COLD_MIN_BYTES": "1", "SYSLOG_ADDR": "127.0.0.1:0", "ADMIN_RATE_LIMIT": "100000", "PUBLIC_RATE_LIMIT": "100000", "LOGIN_LIMIT_IP": "100000", "ENROLL_RATE_LIMIT": "100000",
 			"OIDC_ISSUER_URL": idp.URL, "OIDC_CLIENT_ID": "lms", "OIDC_CLIENT_SECRET": "x", "LDAP_ALLOW_PLAIN": "true", "OPENSEARCH_URL": ops.URL,
+			"APNS_URL": apns.URL, "APNS_CA": apns.CA, "ANDROID_API_URL": goog.URL, "GOOGLE_TOKEN_URL": goog.URL + "/token", "MDM_TICK": "300ms", "MDM_ANDROID_SYNC": "400ms",
 			"TLS_LISTEN_ADDR": webTLS, "SYSLOG_TLS_ADDR": syslogTLS}})
 		if err != nil {
 			fmt.Println("yığın başlatılamadı:", err, "log:", logf.Name())

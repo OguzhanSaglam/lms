@@ -41,6 +41,12 @@ var Routes = map[string]string{
 // public, kimliğini kendi yöntemiyle doğrulayan uçlardır (giriş, kaynak anahtarı, mobil cihaz anahtarı).
 var public = map[string]bool{"auth": true, "siem/ingest": true, "mdm/checkin": true, "dex/survey-responses": true}
 
+// mobile, telefonların ve Google'ın geri dönüşünün kullandığı uçlardır; kimliği mdm servisi doğrular.
+func mobile(r *http.Request) bool {
+	x, ok := strings.CutPrefix(r.URL.Path, "/api/v1/mdm/")
+	return ok && ((r.Method == "GET" && (strings.HasPrefix(x, "apple/enroll/") || x == "apple/scep" || x == "android/callback")) || (r.Method == "POST" && x == "apple/scep") || (r.Method == "PUT" && (x == "apple/checkin" || x == "apple/server")))
+}
+
 type svc struct {
 	*p.App
 	proxies map[string]*httputil.ReverseProxy
@@ -156,8 +162,11 @@ func (s *svc) api(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/v1/siem/ingest" { // toplayıcı saniyede çok istek gönderir; anahtarını siem servisi doğrular
 		key, limit = "ingest:"+s.clientIP(r), s.Cfg.Int("SIEM_INGEST_RATE_LIMIT", 60000)
 	}
+	if mobile(r) { // bir şubedeki bütün telefonlar aynı adresten gelir
+		key, limit = "mobile:"+s.clientIP(r), s.Cfg.Int("MDM_RATE_LIMIT", 6000)
+	}
 	// Uzak oturum WebSocket'i kimliğini ilk mesajda verir; remote servisi doğrular.
-	if !public[seg] && !public[strings.TrimPrefix(r.URL.Path, "/api/v1/")] && r.Header.Get("Upgrade") == "" {
+	if !public[seg] && !public[strings.TrimPrefix(r.URL.Path, "/api/v1/")] && !mobile(r) && r.Header.Get("Upgrade") == "" {
 		pr, _, err := s.Auth.Verify(r.Context(), p.Bearer(r))
 		if err != nil {
 			s.Fail(w, r, err)

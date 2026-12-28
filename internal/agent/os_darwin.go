@@ -22,6 +22,7 @@ import (
 type mac struct{}
 
 func Native() Platform { return mac{} }
+func startup()         {}
 
 func protect(b []byte) ([]byte, error)   { return b, nil } // dosya izni 0600 ile korunur
 func unprotect(b []byte) ([]byte, error) { return b, nil }

@@ -84,6 +84,7 @@ func poke(c chan struct{}) {
 // Run, ctx bitene kadar tüm döngüleri çalıştırır.
 func (a *Agent) Run(ctx context.Context) error {
 	defer a.st.db.Close()
+	startup()
 	a.Log.Info("agent başladı", "version", Version, "device_id", a.id.DeviceID)
 	a.confirmUpdate()
 	go a.reisolate(ctx)
