@@ -70,9 +70,9 @@ jobs:
       max-parallel: 2 # Apple silicon makineleri azdır; aynı anda istenince GitHub işi iptal edebiliyor
       matrix:
         include:
-          - { name: macOS 15 (Apple silicon), os: macos-15 }
-          - { name: macOS 15 (Intel), os: macos-15-intel }
           - { name: macOS 26 (Apple silicon), os: macos-26 }
+          - { name: macOS 15 (Intel), os: macos-15-intel }
+          - { name: macOS 15 (Apple silicon), os: macos-15 }
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
