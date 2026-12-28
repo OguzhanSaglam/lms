@@ -314,10 +314,8 @@ func cursor() (float64, float64) {
 	return float64(p.X) / float64(w), float64(p.Y) / float64(h)
 }
 
-const promptY = 0.42 // yazı kutusunun ekrandaki yeri
-
 // prompt, klavye girdisini alan gerçek bir pencere açar ve yazılanı döndürür.
-func prompt(t *testing.T) func() string {
+func prompt(t *testing.T) (func() string, float64, float64) {
 	out := filepath.Join(t.TempDir(), "yazilan.txt")
 	src := filepath.Join(t.TempDir(), "p.ps1")
 	_ = os.WriteFile(src, []byte("\ufeffAdd-Type -AssemblyName System.Windows.Forms,System.Drawing\n$f=New-Object Windows.Forms.Form;$f.Text='LMS yazi';$f.TopMost=$true;$f.StartPosition='CenterScreen';$x=New-Object Windows.Forms.TextBox;$x.Font=New-Object Drawing.Font('Arial',60);$x.Dock='Fill';$f.Width=500;$f.Height=300;$f.Controls.Add($x);$x.Add_KeyDown({if($_.KeyCode -eq 'Return'){[IO.File]::WriteAllText('"+out+"',$x.Text);$f.Close()}});$f.Add_Shown({$f.Activate();$x.Focus();[IO.File]::WriteAllText('"+out+".hazir','1')});[Windows.Forms.Application]::Run($f)\n"), 0o644)
@@ -328,11 +326,21 @@ func prompt(t *testing.T) func() string {
 	t.Cleanup(func() { _ = c.Process.Kill() })
 	wait(t, "yazı penceresi", time.Minute, func() bool { _, err := os.Stat(out + ".hazir"); return err == nil })
 	time.Sleep(time.Second)
+	t.Log("UAC:", psh(`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA`), "pencere:", windowInfo(c.Process.Pid))
 	return func() string {
+		time.Sleep(2 * time.Second)
+		if _, err := os.Stat(out); err != nil {
+			t.Log("yazıdan sonra:", windowInfo(c.Process.Pid))
+		}
 		wait(t, "yazılan metin", 30*time.Second, func() bool { _, err := os.Stat(out); return err == nil })
 		time.Sleep(200 * time.Millisecond)
 		return string(read(t, out))
-	}
+	}, 0.5, 0.42 // pencere ekranın ortasındadır
+}
+
+// windowInfo, sınama penceresinin yerini ve o anda önde duran sürecin adını döndürür.
+func windowInfo(pid int) string {
+	return psh(`Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,int[] r);}';$h=(Get-Process -Id ` + strconv.Itoa(pid) + `).MainWindowHandle;$r=New-Object int[] 4;[void][W]::GetWindowRect($h,$r);[uint32]$p=0;[void][W]::GetWindowThreadProcessId([W]::GetForegroundWindow(),[ref]$p);"$r önde: $((Get-Process -Id $p).ProcessName) (beklenen ` + strconv.Itoa(pid) + `, olan $p)"`)
 }
 
 func helperRunning() bool {

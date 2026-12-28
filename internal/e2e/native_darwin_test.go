@@ -257,26 +257,58 @@ return ((x of p) / (item 1 of item 2 of f) as text) & " " & ((y of p) / (item 2 
 	return x, 1 - y
 }
 
-const promptY = 0.02 // macOS penceresi zaten öndedir; menü çubuğuna tıklamak odağı değiştirmez
-
-func prompt(t *testing.T) func() string {
+// prompt, kullanıcının oturumunda yazı kutulu bir pencere açar; kutunun ekrandaki yerini (0-1) ve girilen metni bekleyen işlevi döndürür.
+func prompt(t *testing.T) (func() string, float64, float64) {
 	got := make(chan string, 1)
 	go func() {
-		got <- osa(`tell application "System Events"
-activate
-return text returned of (display dialog "LMS yazı sınaması" default answer "" giving up after 40)
-end tell`)
+		got <- osa(`text returned of (display dialog "LMS yazı sınaması" default answer "" giving up after 40)`)
 	}()
-	time.Sleep(4 * time.Second)
-	shot(t, "yazi")
+	const find = `tell application "System Events"
+repeat with p in (every process whose name is "osascript")
+try
+repeat with w in (every window of p)
+if exists text field 1 of w then
+`
+	const end = `
+end if
+end repeat
+end try
+end repeat
+return (name of first process whose frontmost is true)
+end tell`
+	var x, y, bw, bh float64
+	last := ""
+	wait(t, "yazı penceresi", 30*time.Second, func() bool {
+		last = osa(find + `set {a, b} to position of text field 1 of w
+set {c, d} to size of text field 1 of w
+return (a as text) & " " & b & " " & c & " " & d` + end)
+		n, _ := fmt.Sscan(last, &x, &y, &bw, &bh)
+		return n == 4
+	})
+	t.Log("yazı kutusu:", last)
+	var sw, sh float64
+	size := osa(`use framework "AppKit"
+set f to (current application's NSScreen's mainScreen())'s frame()
+return ((item 1 of item 2 of f) as integer as text) & " " & ((item 2 of item 2 of f) as integer as text)`)
+	if n, _ := fmt.Sscan(size, &sw, &sh); n != 2 {
+		t.Fatal("ekran boyutu:", size)
+	}
 	return func() string {
+		time.Sleep(time.Second)
+		shot(t, "yazi")
+		select {
+		case s := <-got:
+			return s
+		default:
+			t.Log("yazı kutusunda:", osa(find+`return "[" & (value of text field 1 of w) & "] odak: " & (focused of text field 1 of w) & " ön: " & (name of first process whose frontmost is true)`+end))
+		}
 		select {
 		case s := <-got:
 			return s
 		case <-time.After(45 * time.Second):
 			return "(yanıt yok)"
 		}
-	}
+	}, (x + bw/2) / sw, (y + bh/2) / sh
 }
 
 func helperRunning() bool {

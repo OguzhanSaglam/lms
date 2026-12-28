@@ -357,6 +357,7 @@ func (win) Capture(ctx context.Context) (*capture, error) {
 		}
 		return nil, fmt.Errorf("kullanıcı oturumuna erişilemedi: %w", err)
 	}
+	tok = highIntegrity(tok)
 	defer tok.Close()
 	self, err := os.Executable()
 	if err != nil {
@@ -413,6 +414,26 @@ func (win) Capture(ctx context.Context) (*capture, error) {
 		_ = outR.Close()
 		_ = errR.Close()
 	}}, nil
+}
+
+// highIntegrity, kullanıcının anahtarını yetkisini artırmadan "yüksek" bütünlük düzeyine taşır. Windows, yönetici
+// olarak açılmış pencerelere daha düşük düzeyden gelen tıklama ve tuşları sessizce yok sayar.
+func highIntegrity(t windows.Token) windows.Token {
+	var d windows.Token
+	if windows.DuplicateTokenEx(t, windows.MAXIMUM_ALLOWED, nil, windows.SecurityImpersonation, windows.TokenPrimary, &d) != nil {
+		return t
+	}
+	sid, err := windows.CreateWellKnownSid(windows.WinHighLabelSid)
+	if err == nil {
+		l := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_INTEGRITY}}
+		err = windows.SetTokenInformation(d, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&l)), l.Size())
+	}
+	if err != nil {
+		d.Close()
+		return t
+	}
+	t.Close()
+	return d
 }
 
 func inOwnSession(id uint32) bool {
@@ -596,7 +617,7 @@ func (win) Processes() ([]Proc, error) {
 	return res, nil
 }
 
-// watched: komut satırı yalnızca kötüye kullanılan araçlar için sorgulanır (WMI sorgusu pahalıdır).
+// watched: komut satırı yalnızca kötüye kullanılan araçlar için gönderilir; diğerlerinde dosya yolu yeterlidir (KVKK: veri minimizasyonu).
 var watched = map[string]bool{"powershell.exe": true, "pwsh.exe": true, "cmd.exe": true, "vssadmin.exe": true, "wmic.exe": true, "mshta.exe": true, "wscript.exe": true, "cscript.exe": true, "rundll32.exe": true, "regsvr32.exe": true, "certutil.exe": true, "bitsadmin.exe": true, "procdump.exe": true, "procdump64.exe": true, "psexec.exe": true, "net.exe": true, "schtasks.exe": true}
 
 func (win) CommandLine(pid int) string {
@@ -606,20 +627,35 @@ func (win) CommandLine(pid int) string {
 	}
 	buf := make([]uint16, 1024)
 	n := uint32(len(buf))
-	err = windows.QueryFullProcessImageName(h, 0, &buf[0], &n)
-	windows.CloseHandle(h)
-	if err != nil {
+	defer windows.CloseHandle(h)
+	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
 		return ""
 	}
 	path := windows.UTF16ToString(buf[:n])
 	if !watched[strings.ToLower(filepath.Base(path))] {
 		return path
 	}
-	r := ps(context.Background(), 20*time.Second, "", `(Get-CimInstance Win32_Process -Filter 'ProcessId=`+strconv.Itoa(pid)+`').CommandLine`)
-	if s := strings.TrimSpace(r.Log); r.Err == nil && s != "" {
-		return s
+	if c := commandLine(h); c != "" {
+		return c
 	}
 	return path
+}
+
+// commandLine, süreç kapanmadan yetişmek için doğrudan çekirdekten okur (UNICODE_STRING ve ardından metin).
+func commandLine(h windows.Handle) string {
+	for n := uint32(4 << 10); n <= 128<<10; {
+		b := make([]uint64, n/8) // yapı işaretçi hizası ister
+		var need uint32
+		err := windows.NtQueryInformationProcess(h, windows.ProcessCommandLineInformation, unsafe.Pointer(&b[0]), n, &need)
+		if err == nil {
+			return strings.TrimSpace((*windows.NTUnicodeString)(unsafe.Pointer(&b[0])).String())
+		}
+		if need <= n {
+			return ""
+		}
+		n = (need + 15) &^ 7
+	}
+	return ""
 }
 
 func (win) Health(context.Context) map[string]any {
