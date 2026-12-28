@@ -342,7 +342,7 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 
 // windowInfo, sınama penceresinin yerini ve o anda önde duran sürecin adını döndürür.
 func windowInfo(pid int) string {
-	return psh(`Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,int[] r);}';$h=(Get-Process -Id ` + strconv.Itoa(pid) + `).MainWindowHandle;$r=New-Object int[] 4;[void][W]::GetWindowRect($h,$r);[uint32]$p=0;[void][W]::GetWindowThreadProcessId([W]::GetForegroundWindow(),[ref]$p);"$r önde: $((Get-Process -Id $p).ProcessName) (beklenen ` + strconv.Itoa(pid) + `, olan $p)"`)
+	return psh(`Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,int[] r);}';$h=(Get-Process -Id ` + strconv.Itoa(pid) + `).MainWindowHandle;$r=New-Object int[] 4;[void][W]::GetWindowRect($h,$r);[uint32]$p=0;[void][W]::GetWindowThreadProcessId([W]::GetForegroundWindow(),[ref]$p);"$r önde: $((Get-Process -Id $p).ProcessName) $((Get-Process -Id $p).MainWindowTitle) (beklenen ` + strconv.Itoa(pid) + `, olan $p)"`)
 }
 
 func helperRunning() bool {

@@ -360,6 +360,13 @@ func remoteScreen(t *testing.T, id string) {
 	if w < 640 || h < 400 || len(raw) < 5000 {
 		t.Fatal("ekran görüntüsü boş")
 	}
+	go func() { // tarayıcı gibi kareleri okumayı sürdürür; okumayan izleyicinin oturumunu sunucu 10 saniyede kapatır
+		for {
+			if _, _, err := ws.Read(context.Background()); err != nil {
+				return
+			}
+		}
+	}()
 	for _, p := range [][2]float64{{0.25, 0.5}, {0.5, 0.25}} {
 		send(t, ws, obj{"type": "mouse", "action": "move", "x": p[0], "y": p[1]})
 		wait(t, "fare", 20*time.Second, func() bool { x, y := cursor(); return near(x, p[0]) && near(y, p[1]) })
