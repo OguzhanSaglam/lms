@@ -314,8 +314,13 @@ func cursor() (float64, float64) {
 	return float64(p.X) / float64(w), float64(p.Y) / float64(h)
 }
 
-// prompt, klavye girdisini alan gerçek bir pencere açar ve yazılanı döndürür.
-func prompt(t *testing.T) (func() string, float64, float64) {
+// typeInWindow, yazı kutulu bir pencere açar; kutuya uzaktan tıklanır, yazılır ve Enter ile kapatılır. Yazılan metni döndürür.
+func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) string {
+	// Windows 11 makinesinin görüntüsünde bazen her pencerenin önünde duran bir sistem iletişim kutusu açık kalıyor.
+	if o := psh(`Get-CimInstance Win32_Process -Filter "Name='PickerHost.exe'"|%{"$($_.ProcessId) $($_.CreationDate) $($_.CommandLine) üst: $((Get-Process -Id $_.ParentProcessId -EA 0).ProcessName)";Stop-Process -Force -Id $_.ProcessId}`); o != "" {
+		t.Log("kapatılan sistem penceresi:", o)
+		time.Sleep(2 * time.Second)
+	}
 	out := filepath.Join(t.TempDir(), "yazilan.txt")
 	src := filepath.Join(t.TempDir(), "p.ps1")
 	_ = os.WriteFile(src, []byte("\ufeffAdd-Type -AssemblyName System.Windows.Forms,System.Drawing\n$f=New-Object Windows.Forms.Form;$f.Text='LMS yazi';$f.TopMost=$true;$f.StartPosition='CenterScreen';$x=New-Object Windows.Forms.TextBox;$x.Font=New-Object Drawing.Font('Arial',60);$x.Dock='Fill';$f.Width=500;$f.Height=300;$f.Controls.Add($x);$x.Add_KeyDown({if($_.KeyCode -eq 'Return'){[IO.File]::WriteAllText('"+out+"',$x.Text);$f.Close()}});$f.Add_Shown({$f.Activate();$x.Focus();[IO.File]::WriteAllText('"+out+".hazir','1')});[Windows.Forms.Application]::Run($f)\n"), 0o644)
@@ -326,16 +331,12 @@ func prompt(t *testing.T) (func() string, float64, float64) {
 	t.Cleanup(func() { _ = c.Process.Kill() })
 	wait(t, "yazı penceresi", time.Minute, func() bool { _, err := os.Stat(out + ".hazir"); return err == nil })
 	time.Sleep(time.Second)
+	click(0.5, 0.42) // pencere ekranın ortasındadır
 	t.Log("UAC:", psh(`(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA`), "pencere:", windowInfo(c.Process.Pid))
-	return func() string {
-		time.Sleep(2 * time.Second)
-		if _, err := os.Stat(out); err != nil {
-			t.Log("yazıdan sonra:", windowInfo(c.Process.Pid))
-		}
-		wait(t, "yazılan metin", 30*time.Second, func() bool { _, err := os.Stat(out); return err == nil })
-		time.Sleep(200 * time.Millisecond)
-		return string(read(t, out))
-	}, 0.5, 0.42 // pencere ekranın ortasındadır
+	keys("A", "ş", "1", "x", "Backspace", "Enter")
+	wait(t, "yazılan metin", 30*time.Second, func() bool { _, err := os.Stat(out); return err == nil })
+	time.Sleep(200 * time.Millisecond)
+	return string(read(t, out))
 }
 
 // windowInfo, sınama penceresinin yerini ve o anda önde duran sürecin adını döndürür.

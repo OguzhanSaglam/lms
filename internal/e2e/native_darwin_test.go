@@ -257,35 +257,27 @@ return ((x of p) / (item 1 of item 2 of f) as text) & " " & ((y of p) / (item 2 
 	return x, 1 - y
 }
 
-// prompt, kullanıcının oturumunda yazı kutulu bir pencere açar; kutunun ekrandaki yerini (0-1) ve girilen metni bekleyen işlevi döndürür.
-func prompt(t *testing.T) (func() string, float64, float64) {
+// typeInWindow, kullanıcının oturumunda yazı kutulu bir pencere açar. Kutuya uzaktan tıklanır, yazılır ve pencere
+// uzaktan OK düğmesine tıklanarak kapatılır; böylece metin ancak hem fare hem klavye çalışıyorsa döner.
+func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) string {
 	got := make(chan string, 1)
 	go func() {
-		got <- osa(`text returned of (display dialog "LMS yazı sınaması" default answer "" giving up after 40)`)
+		got <- osa(`text returned of (display dialog "LMS yazı sınaması" default answer "" buttons {"Iptal", "OK"} default button "OK" giving up after 60)`)
 	}()
-	const find = `tell application "System Events"
+	in := func(body string) string { // body içinde p süreç, w penceredir
+		return osa(`tell application "System Events"
 repeat with p in (every process whose name is "osascript")
 try
 repeat with w in (every window of p)
 if exists text field 1 of w then
-`
-	const end = `
+` + body + `
 end if
 end repeat
 end try
 end repeat
-return (name of first process whose frontmost is true)
-end tell`
-	var x, y, bw, bh float64
-	last := ""
-	wait(t, "yazı penceresi", 30*time.Second, func() bool {
-		last = osa(find + `set {a, b} to position of text field 1 of w
-set {c, d} to size of text field 1 of w
-return (a as text) & " " & b & " " & c & " " & d` + end)
-		n, _ := fmt.Sscan(last, &x, &y, &bw, &bh)
-		return n == 4
-	})
-	t.Log("yazı kutusu:", last)
+return "pencere yok"
+end tell`)
+	}
 	var sw, sh float64
 	size := osa(`use framework "AppKit"
 set f to (current application's NSScreen's mainScreen())'s frame()
@@ -293,22 +285,40 @@ return ((item 1 of item 2 of f) as integer as text) & " " & ((item 2 of item 2 o
 	if n, _ := fmt.Sscan(size, &sw, &sh); n != 2 {
 		t.Fatal("ekran boyutu:", size)
 	}
-	return func() string {
+	center := func(el string) (float64, float64) {
+		var x, y, w, h float64
+		wait(t, el, 30*time.Second, func() bool {
+			n, _ := fmt.Sscan(in(`set {a, b} to position of `+el+` of w
+set {c, d} to size of `+el+` of w
+return (a as text) & " " & b & " " & c & " " & d`), &x, &y, &w, &h)
+			return n == 4
+		})
+		return (x + w/2) / sw, (y + h/2) / sh
+	}
+	state := func() string {
+		return in(`return "[" & (value of text field 1 of w) & "] odak: " & (focused of text field 1 of w) & " ön: " & (name of first process whose frontmost is true)`)
+	}
+	tx, ty := center("text field 1")
+	ox, oy := center(`button "OK"`)
+	click(tx, ty)
+	time.Sleep(time.Second)
+	if s := state(); !strings.Contains(s, "ön: osascript") {
+		t.Log("tıklamadan sonra:", s, "| pencereler:", osa(`tell application "System Events" to get {name, position, size} of every window of (every process whose visible is true)`))
+		in(`set frontmost of p to true
+return ""`)
 		time.Sleep(time.Second)
-		shot(t, "yazi")
-		select {
-		case s := <-got:
-			return s
-		default:
-			t.Log("yazı kutusunda:", osa(find+`return "[" & (value of text field 1 of w) & "] odak: " & (focused of text field 1 of w) & " ön: " & (name of first process whose frontmost is true)`+end))
-		}
-		select {
-		case s := <-got:
-			return s
-		case <-time.After(45 * time.Second):
-			return "(yanıt yok)"
-		}
-	}, (x + bw/2) / sw, (y + bh/2) / sh
+	}
+	keys("A", "ş", "1", "x", "Backspace")
+	time.Sleep(time.Second)
+	shot(t, "yazi")
+	t.Log("yazdıktan sonra:", state())
+	click(ox, oy)
+	select {
+	case s := <-got:
+		return s
+	case <-time.After(70 * time.Second):
+		return "(yanıt yok)"
+	}
 }
 
 func helperRunning() bool {
