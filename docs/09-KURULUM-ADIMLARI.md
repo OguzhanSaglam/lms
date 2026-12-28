@@ -79,7 +79,7 @@ sudo installer -pkg lms-agent.pkg -target /
 sudo ./lms-agent-linux-amd64 install --server https://agent.kurum.local:8443 --ca ca.pem --code KOD
 ```
 
-   **macOS'ta uzak ekran:** Apple bu izni yalnızca kullanıcıya ya da MDM'e bırakır. Kullanıcı bir kez Sistem Ayarları > Gizlilik ve Güvenlik altında "Ekran Kaydı" ve "Erişilebilirlik" için LMS agent'a izin verir. İzin yoksa uzman oturumda bunu açıklayan bir ileti görür.
+   **macOS'ta uzak ekran:** Apple bu izni yalnızca kullanıcıya ya da MDM'e bırakır. Kullanıcı bir kez Sistem Ayarları > Gizlilik ve Güvenlik altında "Ekran Kaydı" ve "Erişilebilirlik" için LMS agent'a izin verir. macOS 15 ve sonrası bunu belirli aralıklarla kullanıcıya yeniden sorar. İzin yoksa uzman oturumda bunu açıklayan bir ileti görür.
 
 5. **Agent güncelleme:** dosyayı güncelleme anahtarıyla imzalayın, sonra Yazılım > Paket yükle > "LMS Agent sürümü" ile yükleyip dağıtın. MSI ya da PKG değil, yalın program dosyası yüklenir. Kod imzası varsa önce o atılır. Yeni sürüm sunucuya bağlanamazsa agent eskisine kendiliğinden döner.
 

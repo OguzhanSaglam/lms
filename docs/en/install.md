@@ -80,7 +80,7 @@ sudo installer -pkg lms-agent.pkg -target /
 sudo ./lms-agent-linux-amd64 install --server https://agent.example.com:8443 --ca ca.pem --code CODE
 ```
 
-   **Remote screen on macOS:** Apple leaves this permission to the user or an MDM. The user allows the LMS agent once under System Settings, Privacy & Security, in "Screen Recording" and "Accessibility". Without it, the technician sees a message in the session that explains what to do.
+   **Remote screen on macOS:** Apple leaves this permission to the user or an MDM. The user allows the LMS agent once under System Settings, Privacy & Security, in "Screen Recording" and "Accessibility". macOS 15 and later asks the user to confirm this again from time to time. Without it, the technician sees a message in the session that explains what to do.
 
 5. **Updating agents:** sign the file with the update key, upload it under Software as an agent release, then deploy it. Upload the plain program file, not the MSI or PKG. If you code-sign the file, do that first. If the new version cannot reach the server, the agent goes back to the old one.
 
