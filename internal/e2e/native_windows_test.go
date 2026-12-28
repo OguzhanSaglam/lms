@@ -336,6 +336,8 @@ func typeInWindow(t *testing.T, click func(x, y float64), keys func(...string)) 
 		}
 		time.Sleep(2 * time.Second)
 	}
+	keys("Escape") // ilk kurulum ekranı kapanınca Başlat menüsü açık kalıyor; tıklama oradaki bir uygulamayı açıyordu
+	time.Sleep(2 * time.Second)
 	click(0.5, 0.42) // pencere ekranın ortasındadır
 	time.Sleep(500 * time.Millisecond)
 	helper, _ := strconv.Atoi(psh(`(Get-CimInstance Win32_Process -Filter "Name='lms-agent.exe'"|?{$_.CommandLine -match 'capture-helper'}|select -First 1).ProcessId`))
