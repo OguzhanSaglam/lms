@@ -42,7 +42,15 @@ func pick() string {
 	return l.Addr().String()
 }
 
+// remote doluysa testler süreç içi yığın yerine kurulmuş bir sisteme (Compose ya da Kubernetes) karşı çalışır; bkz. deployed_test.go.
+var remote = os.Getenv("LMS_REMOTE_API")
+
 func TestMain(m *testing.M) {
+	if remote != "" {
+		st = &devstack.Stack{API: remote, Gateway: os.Getenv("LMS_REMOTE_GATEWAY"), Dir: os.Getenv("LMS_REMOTE_DIR")}
+		admin = login(os.Getenv("LMS_REMOTE_EMAIL"), os.Getenv("LMS_REMOTE_PASSWORD"))
+		os.Exit(m.Run())
+	}
 	pg, rd := os.Getenv("LMS_TEST_PG"), os.Getenv("LMS_TEST_REDIS")
 	if pg == "" || rd == "" {
 		fmt.Println("LMS_TEST_PG / LMS_TEST_REDIS tanımlı değil: uçtan uca testler atlandı")
@@ -181,7 +189,11 @@ func str(v any) string { s, _ := v.(string); return s }
 
 func newClient() *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{base: st.API + "/api/v1", http: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	c := &client{base: st.API + "/api/v1", http: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	if remote != "" {
+		c.http.Transport, c.http.Timeout = gwClient(nil).Transport, 3*time.Minute
+	}
+	return c
 }
 
 func login(email, pw string) *client {

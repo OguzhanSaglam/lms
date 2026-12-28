@@ -1,0 +1,16 @@
+# kind sınama kümesi için değerler (bkz. .github/workflows/install.yml)
+image: { repository: lms, tag: latest, pullPolicy: Never }
+global: { domain: lms.test, agentDomain: agent.test, agentPort: 8443 }
+postgres: { host: "postgres:5432", sslmode: disable, maxConnsPerPod: 5 }
+redis: { addr: "redis:6379" }
+kafka: { brokers: "kafka-0.kafka:9092", replication: 1, partitions: 3 }
+opensearch: { endpoint: "http://opensearch:9200", replicas: 0, shards: 1 }
+s3: { endpoint: "http://minio:9000" }
+clamav: { addr: "clamav:3310" }
+defaults:
+  resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 512Mi } }
+services:
+  siem: { replicas: 2, db: true, s3: true, resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } } }
+  agent-gateway: { replicas: 2, s3: true, resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } } }
+agentService: { type: NodePort }
+syslogService: { enabled: true, type: NodePort }

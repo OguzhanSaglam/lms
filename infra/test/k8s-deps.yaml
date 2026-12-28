@@ -1,0 +1,152 @@
+# Sınama kümesi için tek kopyalı altyapı. Üretimde kullanmayın; üretimde bunların yüksek erişilebilir kurulumları gerekir.
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres }
+spec:
+  serviceName: postgres
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          args: [postgres, -c, max_connections=500]
+          envFrom: [{ secretRef: { name: lms-infra } }]
+          env:
+            - { name: LMS_DATABASES, value: identity endpoint_core patch software itsm asset monitoring siem vulnerability edr dlp dex mdm pam remote reporting audit notification }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pg }
+          readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres] }, periodSeconds: 3 }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }, { name: init, mountPath: /docker-entrypoint-initdb.d }]
+      volumes: [{ name: init, configMap: { name: init-databases, defaultMode: 0755 } }]
+  volumeClaimTemplates: [{ metadata: { name: data }, spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis }
+spec: { selector: { app: redis }, ports: [{ port: 6379 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis }
+spec:
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          command: [sh, -c, 'exec redis-server --requirepass "$REDIS_PASSWORD"']
+          envFrom: [{ secretRef: { name: lms-infra } }]
+          readinessProbe: { tcpSocket: { port: 6379 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kafka }
+spec: { clusterIP: None, publishNotReadyAddresses: true, selector: { app: kafka }, ports: [{ port: 9092 }] }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: kafka }
+spec:
+  serviceName: kafka
+  selector: { matchLabels: { app: kafka } }
+  template:
+    metadata: { labels: { app: kafka } }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 1000 }
+      containers:
+        - name: kafka
+          image: apache/kafka:3.8.0
+          env:
+            - { name: CLUSTER_ID, value: 5L6g3nShT-eMCtK--X86sw }
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://kafka-0.kafka:9092" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false" }
+            - { name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data/logs }
+            - { name: KAFKA_HEAP_OPTS, value: -Xms384m -Xmx768m }
+          readinessProbe: { tcpSocket: { port: 9092 }, periodSeconds: 5 }
+          volumeMounts: [{ name: data, mountPath: /var/lib/kafka/data }]
+  volumeClaimTemplates: [{ metadata: { name: data }, spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: opensearch }
+spec: { selector: { app: opensearch }, ports: [{ port: 9200 }] }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: opensearch }
+spec:
+  serviceName: opensearch
+  selector: { matchLabels: { app: opensearch } }
+  template:
+    metadata: { labels: { app: opensearch } }
+    spec:
+      enableServiceLinks: false
+      securityContext: { fsGroup: 1000 }
+      containers:
+        - name: opensearch
+          image: opensearchproject/opensearch:2.17.0
+          env:
+            - { name: discovery.type, value: single-node }
+            - { name: OPENSEARCH_JAVA_OPTS, value: -Xms768m -Xmx768m }
+            - { name: DISABLE_SECURITY_PLUGIN, value: "true" }
+            - { name: DISABLE_INSTALL_DEMO_CONFIG, value: "true" }
+          readinessProbe: { httpGet: { path: /_cluster/health, port: 9200 }, periodSeconds: 5, failureThreshold: 60 }
+          volumeMounts: [{ name: data, mountPath: /usr/share/opensearch/data }]
+  volumeClaimTemplates: [{ metadata: { name: data }, spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 5Gi } } } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: minio }
+spec: { selector: { app: minio }, ports: [{ port: 9000 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: minio }
+spec:
+  selector: { matchLabels: { app: minio } }
+  template:
+    metadata: { labels: { app: minio } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+          args: [server, /data]
+          envFrom: [{ secretRef: { name: lms-infra } }]
+          readinessProbe: { httpGet: { path: /minio/health/live, port: 9000 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clamav }
+spec: { selector: { app: clamav }, ports: [{ port: 3310 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clamav }
+spec:
+  selector: { matchLabels: { app: clamav } }
+  template:
+    metadata: { labels: { app: clamav } }
+    spec:
+      containers:
+        - name: clamav
+          image: clamav/clamav:stable
+          readinessProbe: { tcpSocket: { port: 3310 }, periodSeconds: 10 }

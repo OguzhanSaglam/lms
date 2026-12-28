@@ -1,0 +1,84 @@
+# Belgedeki kurulumu gerçek altyapıyla baştan sona dener: bir kez Docker Compose (install.sh), bir kez Kubernetes (Helm).
+name: install
+on:
+  push: { branches: [main, "install-*"] }
+  pull_request:
+  schedule: [{ cron: "17 3 * * 1" }]
+permissions: { contents: read }
+concurrency: { group: "install-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  compose:
+    name: Docker Compose (Kafka, OpenSearch, MinIO, ClamAV)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Kurulum
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          echo "127.0.0.1 lms.test agent.test" | sudo tee -a /etc/hosts
+          LMS_LANG=tr infra/install.sh lms.test agent.test admin@lms.test
+      - name: Uçtan uca sınama
+        run: |
+          export LMS_REMOTE_API=https://lms.test LMS_REMOTE_GATEWAY=https://agent.test:8443 LMS_REMOTE_DIR="$PWD/infra" LMS_REMOTE_EMAIL=admin@lms.test LMS_REMOTE_PASSWORD="$(sed -n 's/^BOOTSTRAP_ADMIN_PASSWORD=//p' infra/.env)"
+          export LMS_REMOTE_DISRUPT="cd $PWD/infra && docker compose restart kafka opensearch redis"
+          sudo -E env "PATH=$PATH" go test -count=1 -v -timeout 40m -run TestDeployed ./internal/e2e
+      - name: Bellek ve sürümler
+        if: always()
+        run: cd infra && docker compose ps --format 'table {{.Service}}\t{{.Image}}\t{{.Status}}' && docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+      - name: Günlükler
+        if: failure()
+        run: cd infra && docker compose logs --tail 60 | cut -c1-600 | tail -900
+  kubernetes:
+    name: Kubernetes (Helm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: azure/setup-helm@v4
+      - name: Küme ve imaj
+        run: |
+          printf 'kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes: [{ role: control-plane }, { role: worker }]\n' > kind.yaml
+          sudo sysctl -w vm.max_map_count=262144 fs.inotify.max_user_instances=1024
+          kind create cluster --config kind.yaml --wait 120s && kubectl get nodes -o wide
+          docker build -q -t lms:latest . && kind load docker-image lms:latest
+      - name: Anahtarlar ve altyapı
+        run: |
+          mkdir -p k8s/secrets && docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/k8s/secrets:/out" -e CONSOLE_HOSTS=lms.test -e AGENT_HOSTS=agent.test lms:latest init /out
+          cd k8s; kubectl create namespace lms; kubectl config set-context --current --namespace lms
+          pw=$(openssl rand -hex 12); echo "::add-mask::$pw"; echo "ADMIN_PW=$pw" >> "$GITHUB_ENV"
+          printf '\nBOOTSTRAP_ADMIN_EMAIL=admin@lms.test\nBOOTSTRAP_ADMIN_PASSWORD=%s\n' "$pw" >> secrets/identity.env
+          for s in app pam identity infra; do kubectl create secret generic lms-$s --from-env-file=secrets/$s.env; done
+          kubectl create secret generic lms-pki --from-file=secrets/ca.pem --from-file=secrets/ca-key.pem --from-file=secrets/gateway.pem --from-file=secrets/gateway-key.pem --from-file=secrets/console.pem --from-file=secrets/console-key.pem
+          kubectl create secret tls lms-tls --cert=secrets/console.pem --key=secrets/console-key.pem
+          kubectl create configmap init-databases --from-file=../infra/init-databases.sh
+          kubectl apply -f ../infra/test/k8s-deps.yaml
+          for d in statefulset/postgres statefulset/kafka statefulset/opensearch deploy/redis deploy/minio; do kubectl rollout status $d --timeout 300s; done
+      - name: Helm kurulumu
+        run: |
+          helm install lms infra/helm/lms -n lms -f infra/test/kind-values.yaml --wait --timeout 12m || { kubectl get pods -o wide; kubectl get events --sort-by=.lastTimestamp | tail -40; exit 1; }
+          kubectl get pods,svc,networkpolicy
+      - name: Uçtan uca sınama
+        run: |
+          echo "127.0.0.1 lms.test agent.test" | sudo tee -a /etc/hosts
+          fwd() { while :; do kubectl -n lms port-forward "$1" "$2" >/dev/null 2>&1; sleep 1; done; }
+          fwd svc/api-gateway 18080:8080 & fwd svc/agent-gateway-public 8443:8443 &
+          sleep 5; kubectl get svc api-gateway
+          export LMS_REMOTE_API=http://127.0.0.1:18080 LMS_REMOTE_GATEWAY=https://agent.test:8443 LMS_REMOTE_DIR="$PWD/k8s" LMS_REMOTE_EMAIL=admin@lms.test LMS_REMOTE_PASSWORD="$ADMIN_PW"
+          export LMS_REMOTE_DISRUPT="kubectl -n lms delete pod kafka-0 opensearch-0 && kubectl -n lms delete pod --wait=false \$(kubectl -n lms get pod -l app.kubernetes.io/component=siem -o name | head -1 | cut -d/ -f2) && kubectl -n lms rollout status statefulset/kafka --timeout 300s && kubectl -n lms rollout status statefulset/opensearch --timeout 300s"
+          sudo -E env "PATH=$PATH" "KUBECONFIG=$HOME/.kube/config" go test -count=1 -v -timeout 40m -run TestDeployed ./internal/e2e
+      - name: Sürüm yükseltme (kesintisiz yenileme)
+        run: |
+          helm upgrade lms infra/helm/lms -n lms -f infra/test/kind-values.yaml --set global.timezone=Europe/London --wait --timeout 12m
+          kubectl -n lms get pods | awk 'NR>1 && $4+0>0 {print "yeniden başlayan:", $0}'
+      - name: Günlükler
+        if: failure()
+        run: |
+          kubectl -n lms get pods -o wide; kubectl -n lms get events --sort-by=.lastTimestamp | tail -30
+          for p in $(kubectl -n lms get pods -l app.kubernetes.io/name=lms -o name); do echo "== $p"; kubectl -n lms logs --tail 15 "$p" | cut -c1-500; done
