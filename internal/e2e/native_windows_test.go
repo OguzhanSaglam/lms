@@ -360,7 +360,7 @@ public delegate bool P(IntPtr h,IntPtr l);public struct R{public int a,b,c,d;}pu
 [DllImport("dwmapi.dll")]public static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);
 public static string D(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);R r;GetWindowRect(h,out r);var c=new StringBuilder(99);GetClassName(h,c,99);int k;DwmGetWindowAttribute(h,14,out k,4);string n="?";try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{}return n+" "+p+" "+c+" "+r.a+","+r.b+","+r.c+","+r.d+" ex=0x"+GetWindowLong(h,-20).ToString("x")+" gizli="+k;}
 public static string L(){var l=new List<string>();l.Add("önde: "+D(GetForegroundWindow()));Q q;q.x=GetSystem(0)/2;q.y=GetSystem(1)*42/100;l.Add("noktada: "+D(WindowFromPoint(q)));EnumWindows((h,x)=>{if(IsWindowVisible(h)&&l.Count<14)l.Add("  "+D(h));return true;},IntPtr.Zero);return string.Join("\n",l);}
-[DllImport("user32.dll",EntryPoint="GetSystemMetrics")]public static extern int GetSystem(int i);}';[W]::L()+"` + "`nbeklenen " + `"+` + strconv.Itoa(pid) + `)
+[DllImport("user32.dll",EntryPoint="GetSystemMetrics")]public static extern int GetSystem(int i);}';[W]::L();'beklenen ` + strconv.Itoa(pid) + `'`)
 }
 
 func helperRunning() bool {
